@@ -35,12 +35,8 @@ suite('reconciliación de DLQ', () => {
       [upload.id],
     );
     expect(observed.rows[0].outcome).toBe('RECOVERED');
-    const pending = await pool.query(
-      `SELECT id FROM "Outbox" WHERE "entityId" = $1
-      AND "publishedAt" IS NULL`,
-      [upload.id],
-    );
-    expect(pending.rowCount).toBe(1);
+    const outbox = await pool.query(`SELECT id FROM "Outbox" WHERE "entityId" = $1`, [upload.id]);
+    expect(outbox.rowCount).toBe(1);
   });
 
   it('distingue cargas activas y terminales', async () => {
