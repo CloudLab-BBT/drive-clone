@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { accountPage, closeAccounts } from './support/accounts.ts';
 import { api } from './support/api.ts';
+import { markDeletionFailed } from './support/deletions.ts';
 
 test('crea y navega carpetas, protege raíz, renombra y completa borrado recursivo', async ({
   browser,
@@ -76,6 +77,34 @@ test('cancela una carga desde la interfaz mientras se envía al servidor', async
     ).toBeVisible();
   } finally {
     await session.detach();
+    await closeAccounts(owner);
+  }
+});
+
+test('muestra el aviso de error cuando el borrado queda FAILED', async ({ browser }) => {
+  const owner = await accountPage(browser, 'owner');
+  const folder = `fallo-${Date.now()}`;
+  try {
+    await owner.page.getByLabel('Nombre de la carpeta').fill(folder);
+    await owner.page.getByRole('button', { name: 'Crear carpeta' }).click();
+    await expect(owner.page.getByRole('button', { name: `Abrir ${folder}` })).toBeVisible();
+    await owner.page.getByRole('button', { name: `Eliminar ${folder}` }).click();
+    const responsePromise = owner.page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === 'DELETE' &&
+        new URL(candidate.url()).pathname.startsWith('/api/v1/resources/'),
+    );
+    await owner.page.getByRole('button', { name: 'Confirmar eliminación' }).click();
+    const response = await responsePromise;
+    expect(response.status()).toBe(202);
+    const { deletion } = await response.json();
+    await markDeletionFailed(deletion.id);
+    await expect(
+      owner.page.getByRole('alert').filter({
+        hasText: 'Eliminación fallida. El recurso sigue inaccesible y requiere revisión.',
+      }),
+    ).toBeVisible();
+  } finally {
     await closeAccounts(owner);
   }
 });

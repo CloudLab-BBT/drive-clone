@@ -3,30 +3,7 @@ set -eu
 
 # Load stack provisioning helper (defines variables and cleanup function)
 . "$(dirname "$0")/e2e-stack.sh"
-
-# Register cleanup for the created stack
-trap cleanup_stack EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-# Create Docker network (helper already created it, but keep for idempotency)
-# docker network create "$network" > /dev/null  # already done in helper
-
-# PostgreSQL and LocalStack containers are started by the helper
-# Wait for services readiness (helper already waited, but re‑check in case)
-ready=0
-for attempt in $(seq 1 60); do
-  if docker exec "$postgres" pg_isready -U drive -d drive > /dev/null 2>&1; then ready=1; break; fi
-  sleep 2
-done
-[ "$ready" -eq 1 ] || { echo "PostgreSQL isolated not ready." >&2; exit 1; }
-
-ready=0
-for attempt in $(seq 1 90); do
-  if docker exec "$localstack" curl -fsS http://localhost:4566/_localstack/health > /dev/null 2>&1; then ready=1; break; fi
-  sleep 2
-done
-[ "$ready" -eq 1 ] || { echo "LocalStack isolated not ready." >&2; exit 1; }
+start_stack
 
 # Build monorepo
 docker run --rm --network "$network" -v "$PWD:/app" -w /app node:24.21.0-bookworm-slim sh -c \
@@ -93,8 +70,13 @@ mkdir -p reports/e2e
 
 # Run Playwright tests
 docker run --rm --network "$network" -v "$PWD:/app" -w /app \
-  -e BASE_URL=http://web:8080 -e E2E_STATE_DIR="/tmp/${prefix}-state" \
+  -e BASE_URL=http://web:8080 \
+  -e E2E_DATABASE_URL=postgresql://drive:e2e-password@${postgres}:5432/drive \
   "$playwright_image" sh -c '
+    set -eu
+    state_dir=$(mktemp -d /tmp/drive-clone-e2e-state.XXXXXX)
+    trap '\''rm -rf "$state_dir"'\'' EXIT INT TERM
+    export E2E_STATE_DIR="$state_dir"
     set +e
     node node_modules/@playwright/test/cli.js test
     result=$?
