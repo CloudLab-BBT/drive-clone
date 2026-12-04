@@ -28,7 +28,6 @@ docker run --rm --network "$network" -v "$PWD:/app" -w /app \
   node:24.21.0-bookworm-slim npm run bootstrap -w @drive-clone/server
 
 # Start API server
-docker volume create "$temp_vol" > /dev/null
 docker run -d --name "$api" --network "$network" --network-alias api \
   -v "$PWD:/app" -w /app \
   -v "${temp_vol}:/tmp/drive-clone-e2e-temp" \

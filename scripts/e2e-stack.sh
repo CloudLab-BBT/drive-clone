@@ -36,9 +36,14 @@ trap cleanup_stack EXIT INT TERM
 
 start_stack() {
   docker network create "$network" > /dev/null
+  docker volume create "$temp_vol" > /dev/null
   docker run -d --name "$postgres" --network "$network" \
     -e POSTGRES_DB=drive -e POSTGRES_USER=drive -e POSTGRES_PASSWORD=e2e-password \
     --tmpfs /var/lib/postgresql/data:rw,size=1g postgres:17.7-bookworm > /dev/null
+  if [ "${E2E_FAIL_AFTER_PARTIAL_START:-0}" = "1" ]; then
+    echo "Forced failure after creating the isolated network, volume, and PostgreSQL container." >&2
+    return 97
+  fi
   docker run -d --name "$localstack" --network "$network" --network-alias localstack \
     -e SERVICES=s3,sqs -e AWS_DEFAULT_REGION=us-east-1 \
     --tmpfs /var/lib/localstack:rw,size=1g localstack/localstack:4.10.0 > /dev/null
