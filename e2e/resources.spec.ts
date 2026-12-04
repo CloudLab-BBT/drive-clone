@@ -33,11 +33,49 @@ test('crea y navega carpetas, protege raíz, renombra y completa borrado recursi
     await expect(owner.page.getByText(/Se eliminará la carpeta y todo su contenido/)).toBeVisible();
     await owner.page.getByRole('button', { name: 'Confirmar eliminación' }).click();
     await expect(
+      owner.page
+        .getByRole('status')
+        .filter({ hasText: /Eliminación pendiente|Eliminación fallida/ }),
+    ).toBeVisible();
+    await expect(
       owner.page.getByRole('status').filter({ hasText: 'Eliminación completada' }),
     ).toBeVisible({ timeout: 45_000 });
     expect(requests.some((path) => /^\/api\/v1\/deletions\/[^/]+$/.test(path))).toBe(true);
     await expect(owner.page.getByRole('button', { name: `Abrir ${parent}` })).toHaveCount(0);
   } finally {
+    await closeAccounts(owner);
+  }
+});
+
+test('cancela una carga desde la interfaz mientras se envía al servidor', async ({ browser }) => {
+  const owner = await accountPage(browser, 'owner');
+  const session = await owner.page.context().newCDPSession(owner.page);
+  const name = `cancelar-${Date.now()}.txt`;
+  try {
+    await session.send('Network.enable');
+    await session.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: 50,
+      downloadThroughput: 1024 * 1024,
+      uploadThroughput: 32 * 1024,
+    });
+    await owner.page.locator('#upload-files').setInputFiles({
+      name,
+      mimeType: 'text/plain',
+      buffer: Buffer.alloc(64 * 1024, 'x'),
+    });
+    const cancel = owner.page.getByRole('button', { name: `Cancelar ${name}` });
+    await expect(cancel).toBeVisible();
+    await cancel.click();
+    const row = owner.page
+      .getByRole('list', { name: 'Estado de los archivos seleccionados' })
+      .getByRole('listitem')
+      .filter({ hasText: name });
+    await expect(
+      row.getByRole('status').filter({ hasText: /Cancelación solicitada|Carga cancelada/ }),
+    ).toBeVisible();
+  } finally {
+    await session.detach();
     await closeAccounts(owner);
   }
 });

@@ -33,10 +33,6 @@ test('comparte sin exponer ancestros, limita READ y conserva permiso heredado al
     await childDialog.getByLabel('Nombre de usuario').fill(reader.username);
     await childDialog.getByLabel('Permiso').selectOption('EDIT');
     await childDialog.getByRole('button', { name: 'Guardar permiso' }).click();
-    await childDialog.getByRole('button', { name: `Revocar ${reader.username}` }).click();
-    await expect(
-      childDialog.getByRole('status').filter({ hasText: 'Conserva acceso heredado de lectura' }),
-    ).toBeVisible();
     const rootChildren = (await api(owner.page, `/api/v1/folders/${owner.rootId}/children`)).body
       .items;
     const shared = rootChildren.find((item: { name: string }) => item.name === privateName);
@@ -48,26 +44,44 @@ test('comparte sin exponer ancestros, limita READ y conserva permiso heredado al
     const child = (
       await api(owner.page, `/api/v1/folders/${sharedResource.id}/children`)
     ).body.items.find((item: { name: string }) => item.name === childName);
-    expect((await api(outsider.page, `/api/v1/resources/${child.id}`)).status).toBe(404);
+    expect((await api(reader.page, `/api/v1/folders/${sharedResource.id}/children`)).status).toBe(
+      200,
+    );
+    expect((await api(outsider.page, `/api/v1/folders/${sharedResource.id}/children`)).status).toBe(
+      404,
+    );
+    expect((await api(reader.page, `/api/v1/folders/${child.id}/children`)).status).toBe(200);
+    expect((await api(outsider.page, `/api/v1/folders/${child.id}/children`)).status).toBe(404);
+    await reader.page.reload();
+    const sharedSection = reader.page.getByRole('region', { name: 'Compartidos conmigo' });
+    await sharedSection.getByRole('button', { name: `Abrir ${sharedName}` }).click();
+    await sharedSection.getByRole('button', { name: `Abrir ${childName}` }).click();
+    await expect(sharedSection.getByRole('button', { name: 'Crear carpeta' })).toHaveCount(0);
+    await expect(sharedSection.getByRole('button', { name: 'Seleccionar archivos' })).toHaveCount(
+      0,
+    );
+    await expect(sharedSection.locator('#upload-files')).toHaveCount(0);
     const denied = await api(reader.page, '/api/v1/folders', 'POST', {
-      parentId: sharedResource.id,
+      parentId: child.id,
       name: `denied-${Date.now()}`,
     });
     expect(denied.status).toBe(403);
     const deniedUpload = await api(reader.page, '/api/v1/uploads', 'POST', {
-      parentId: sharedResource.id,
+      parentId: child.id,
       name: `denied-${Date.now()}.txt`,
       size: 1,
     });
     expect(deniedUpload.status).toBe(403);
+    await childDialog.getByRole('button', { name: `Revocar ${reader.username}` }).click();
+    await expect(
+      childDialog.getByRole('status').filter({ hasText: 'Conserva acceso heredado de lectura' }),
+    ).toBeVisible();
     await reader.page.reload();
-    const sharedSection = reader.page.getByRole('region', { name: 'Compartidos conmigo' });
-    await sharedSection.getByRole('button', { name: `Abrir ${sharedName}` }).click();
-    await expect(sharedSection.getByText(privateName)).toHaveCount(0);
-    await expect(sharedSection.getByRole('button', { name: `Renombrar ${childName}` })).toHaveCount(
-      0,
-    );
-    await expect(sharedSection.getByRole('button', { name: 'Crear carpeta' })).toHaveCount(0);
+    const inherited = reader.page.getByRole('region', { name: 'Compartidos conmigo' });
+    await inherited.getByRole('button', { name: `Abrir ${sharedName}` }).click();
+    await expect(inherited.getByText(privateName)).toHaveCount(0);
+    await expect(inherited.getByRole('button', { name: `Renombrar ${childName}` })).toHaveCount(0);
+    await expect(inherited.getByRole('button', { name: 'Crear carpeta' })).toHaveCount(0);
   } finally {
     await closeAccounts(owner, reader, outsider);
   }

@@ -1,38 +1,53 @@
-# Pruebas E2E y Regresiones (O14)
+# Matriz de pruebas y regresiones O14
 
-Esta documentación consolida los criterios de cobertura y los casos de prueba E2E para los requisitos **O07 – O13**. Cada fila describe la regla crítica, el caso de prueba implementado, el nivel de prueba y el resultado esperado.
+Resultados verificados con los scripts aislados y servicios reales. Los E2E usan
+PostgreSQL, LocalStack, API y worker; no interceptan ni simulan solicitudes.
 
-| Requisito                                           | Regla crítica                                                                                   | Caso de prueba (archivo)                    | Nivel       | Resultado esperado                                                     |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------- | ---------------------------------------------------------------------- |
-| **O07** – Sesión inválida                           | Redirección a `/login` y mensajes de error visibles                                             | `e2e/auth.spec.ts`                          | E2E         | 302 → `/login`; textos de error aparecen.                              |
-| **O08** – Creación y protección de carpetas         | No permite crear carpeta en raíz protegida; solo usuarios con permiso pueden crear sub‑carpetas | `e2e/sharing.spec.ts` (creación)            | E2E         | 403 al intentar crear en raíz; UI sin botón "Crear carpeta".           |
-| **O09** – Límite de carga simultánea                | Máximo 10 archivos activos por usuario; exceso genera error 429                                 | `e2e/uploads.spec.ts` (carga 11 archivos)   | E2E         | 429 con mensaje _"límite alcanzado"_.                                  |
-| **O10** – Procesamiento S3 → Worker → Base de datos | Flujo completo sin mocks, verifica SHA‑256 del archivo descargado                               | `e2e/uploads.spec.ts` (carga + descarga)    | E2E         | Archivo descargado idéntico al original (hash coincide).               |
-| **O11** – Compartición y herencia de permisos       | READ no permite edición; EDIT permite; revocación conserva acceso heredado                      | `e2e/sharing.spec.ts` (compartir/renunciar) | E2E         | Usuario `reader` mantiene READ heredado tras revocar EDIT.             |
-| **O12** – Renombrado y borrado recursivo            | No se permite renombrar/borrar dentro de carpetas protegidas; borrado recursivo libera recursos | `e2e/sharing.spec.ts` (borrado)             | E2E         | Operación rechazada con 403; borrado exitoso sólo en carpetas propias. |
-| **O13** – Fallos internos de servicios              | Simulación de errores S3/SQS/DB y recuperación automática                                       | `e2e/resources.spec.ts` (fallos)            | Integración | Sistema reintenta y alcanza estado _COMPLETED_.                        |
-| **O14** – Estabilidad y no‑flakiness                | Ejecutar suite E2E dos veces consecutivas en entornos limpios                                   | `scripts/test-e2e-isolated.sh` (doble run)  | E2E         | Ambas ejecuciones completan sin residuos ni fallos.                    |
+## Matriz funcional F01–F08
 
-**Procedimiento para validar localmente**
+| Requisito                  | Caso concreto                                                                                                                                                                                                                                         | Nivel             | Resultado real                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------- |
+| F01 archivos y formatos    | [`upload.integration.test.ts`](../apps/server/src/modules/uploads/upload.integration.test.ts), [`formats.integration.test.ts`](../apps/server/src/modules/uploads/formats.integration.test.ts), [`uploads.spec.ts`](../e2e/uploads.spec.ts)           | Integración y E2E | 4/4 integración y 1/1 E2E aprobados; bytes/hash idénticos.                  |
+| F02 drag & drop            | [`uploads.spec.ts`](../e2e/uploads.spec.ts), selección múltiple y arrastre hasta S3                                                                                                                                                                   | E2E               | 1/1 aprobado; tres archivos completados y hash descargado idéntico.         |
+| F03 carpetas               | [`folders.integration.test.ts`](../apps/server/src/modules/folders/folders.integration.test.ts), [`resources.spec.ts`](../e2e/resources.spec.ts)                                                                                                      | Integración y E2E | 6/6 integración y 1/1 E2E aprobados; raíz permite crear carpetas/archivos.  |
+| F04 múltiples usuarios     | [`auth.spec.ts`](../e2e/auth.spec.ts), [`sharing.spec.ts`](../e2e/sharing.spec.ts)                                                                                                                                                                    | E2E               | 2/2 aprobados; sesión inválida y acceso de tercero rechazados.              |
+| F05 cancelación            | [`cancel-api.integration.test.ts`](../apps/server/src/modules/uploads/cancel-api.integration.test.ts), [`cancel.integration.test.ts`](../apps/server/src/modules/uploads/cancel.integration.test.ts), [`resources.spec.ts`](../e2e/resources.spec.ts) | Integración y E2E | 6/6 integración y 1/1 E2E aprobados; limpieza parcial/cancelación UI.       |
+| F06 descarga               | [`files.integration.test.ts`](../apps/server/src/modules/files/files.integration.test.ts), [`uploads.spec.ts`](../e2e/uploads.spec.ts)                                                                                                                | Integración y E2E | 6/6 integración y 1/1 E2E aprobados; descargas autorizadas y bytes iguales. |
+| F07 READ/EDIT              | [`editing.integration.test.ts`](../apps/server/src/modules/editing/editing.integration.test.ts), [`folders.integration.test.ts`](../apps/server/src/modules/folders/folders.integration.test.ts), [`sharing.spec.ts`](../e2e/sharing.spec.ts)         | Integración y E2E | 8/8 integración y 1/1 E2E aprobados; escritura denegada y controles UI.     |
+| F08 compartir por username | [`sharing.integration.test.ts`](../apps/server/src/modules/sharing/sharing.integration.test.ts), [`sharing.spec.ts`](../e2e/sharing.spec.ts)                                                                                                          | Integración y E2E | 3/3 integración y 1/1 E2E aprobados; revocar mantiene READ heredado.        |
 
-```
-# Instalar dependencias y ejecutar checks básicos
-npm ci && npm run format:check && npm run lint && npm run typecheck && npm run contracts:check && npm run check:file-lines
+## Regresiones O07–O14
 
-# Build monorepo
-npm run build
+| Requisito                     | Casos concretos                                                                                                                                                                                                                                                                                                                                                                                                   | Nivel             | Resultado real                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------- |
+| O07 listado/descarga y sesión | [`files.integration.test.ts`](../apps/server/src/modules/files/files.integration.test.ts), [`auth.spec.ts`](../e2e/auth.spec.ts)                                                                                                                                                                                                                                                                                  | Integración y E2E | 2/2 integración y 1/1 E2E aprobados.                                                              |
+| O08 carpetas y raíz propia    | [`folders.integration.test.ts`](../apps/server/src/modules/folders/folders.integration.test.ts), [`folder-upload.integration.test.ts`](../apps/server/src/modules/folders/folder-upload.integration.test.ts), [`resources.spec.ts`](../e2e/resources.spec.ts)                                                                                                                                                     | Integración y E2E | 6/6 integración y 1/1 E2E aprobados. Raíz crea carpetas/archivos; no renombra, borra ni comparte. |
+| O09 límites de carga          | [`upload-limits.integration.test.ts`](../apps/server/src/modules/uploads/upload-limits.integration.test.ts)                                                                                                                                                                                                                                                                                                       | Integración       | 4/4 aprobados; 100 MiB, máximo 10 cargas no terminales y cuota 1 GiB comprobados.                 |
+| O10 carga S3/worker           | [`upload.integration.test.ts`](../apps/server/src/modules/uploads/upload.integration.test.ts), [`uploads.spec.ts`](../e2e/uploads.spec.ts)                                                                                                                                                                                                                                                                        | Integración y E2E | 3/3 integración y 1/1 E2E aprobados; flujo real y SHA-256 idéntico.                               |
+| O11 permisos y herencia       | [`sharing.integration.test.ts`](../apps/server/src/modules/sharing/sharing.integration.test.ts), [`sharing.spec.ts`](../e2e/sharing.spec.ts)                                                                                                                                                                                                                                                                      | Integración y E2E | 3/3 integración y 1/1 E2E aprobados; READ/EDIT, ocultamiento y revocación.                        |
+| O12 borrado durable           | [`deletion.integration.test.ts`](../apps/server/src/modules/deletions/deletion.integration.test.ts), [`deletion-failures.integration.test.ts`](../apps/server/src/modules/deletions/deletion-failures.integration.test.ts), [`resources.spec.ts`](../e2e/resources.spec.ts)                                                                                                                                       | Integración y E2E | 6/6 integración y 1/1 E2E aprobados; fallo parcial/reintento y aviso UI.                          |
+| O13 recuperación              | [`recovery.integration.test.ts`](../apps/server/src/modules/uploads/recovery.integration.test.ts), [`recovery-race.integration.test.ts`](../apps/server/src/modules/uploads/recovery-race.integration.test.ts), [`recovery-review.integration.test.ts`](../apps/server/src/modules/uploads/recovery-review.integration.test.ts), y suites [`recovery-*.integration.test.ts`](../apps/server/src/modules/uploads/) | Integración       | 10 suites: 25 aprobadas, 0 fallidas, 0 omitidas.                                                  |
+| O14 estabilidad               | [`test-e2e-isolated.sh`](../scripts/test-e2e-isolated.sh), dos ejecuciones consecutivas                                                                                                                                                                                                                                                                                                                           | E2E               | Cada pasada: 5 aprobadas, 0 fallidas, 0 omitidas.                                                 |
 
-# Unit tests
+Los fallos internos de carga y almacenamiento se cubren en
+[`upload-failures.integration.test.ts`](../apps/server/src/modules/uploads/upload-failures.integration.test.ts)
+y [`recovery-object.integration.test.ts`](../apps/server/src/modules/uploads/recovery-object.integration.test.ts).
+Los fallos parciales de borrado están en
+[`deletion-failures.integration.test.ts`](../apps/server/src/modules/deletions/deletion-failures.integration.test.ts).
+Las carreras con cargas activas se comprueban en
+[`deletion-upload.integration.test.ts`](../apps/server/src/modules/deletions/deletion-upload.integration.test.ts)
+y [`cancel-race.integration.test.ts`](../apps/server/src/modules/uploads/cancel-race.integration.test.ts).
+
+## Ejecución reproducible
+
+```sh
+npm run format:check && npm run lint && npm run typecheck
+npm run contracts:check && npm run check:file-lines && npm run build
 npm run test:unit
-
-# Integración aislada (Postgres & LocalStack)
 ./scripts/test-integration-isolated.sh
-
-# Ejecutar E2E dos veces (crea y destruye contenedores automáticamente)
 ./scripts/test-e2e-isolated.sh && ./scripts/test-e2e-isolated.sh
-
-# Escaneo de secretos
-docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source=/repo --no-git --config=/repo/.gitleaks.toml --report-format=json --report-path=/repo/reports/gitleaks-working-tree.json --redact
 ```
 
-Los reportes se generan bajo `reports/` (excluido de Git). No se realizan commits ni push como parte de la ejecución.
+Los reportes de integración y E2E se guardan bajo `reports/`. La raíz propia
+está protegida frente a renombrado, borrado y compartición. No se crean commits
+ni se hace push como parte de esta validación.

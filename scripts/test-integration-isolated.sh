@@ -35,6 +35,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+mkdir -p reports/integration
 docker network create "$network" >/dev/null
 network_created=1
 docker run -d --name "$database" --network "$network" \
@@ -112,6 +113,7 @@ docker run --rm --network "$network" -v "$PWD:/app" -w /app \
   -e SESSION_SECRET=drive-ci-session-secret-at-least-32-characters \
   -e CORS_ORIGIN=http://127.0.0.1:8080 -e AWS_ENDPOINT=http://localstack:4566 \
   -e RUN_UPLOAD_INTEGRATION=true -e RUN_FILES_INTEGRATION=true \
+  -e RUN_O13_INTEGRATION="${RUN_O13_INTEGRATION:-true}" \
   node:24.21.0-bookworm-slim npm run test:integration
 
 docker stop "$worker" >/dev/null
@@ -119,6 +121,10 @@ docker run --rm --network "$network" -v "$PWD:/app" -w /app \
   -e DATABASE_URL="postgresql://drive:drive-ci-password@${database}:5432/drive" \
   -e SESSION_SECRET=drive-ci-session-secret-at-least-32-characters \
   -e CORS_ORIGIN=http://127.0.0.1:8080 -e AWS_ENDPOINT=http://localstack:4566 \
-  -e RUN_UPLOAD_FAILURES=true node:24.21.0-bookworm-slim sh -c \
-  'npm run test:integration &&
-   RUN_DELETION_INTEGRATION=true npx vitest run --config vitest.integration.config.ts --maxWorkers=1 apps/server/src/modules/deletions'
+  -e RUN_UPLOAD_FAILURES=true -e RUN_O13_INTEGRATION="${RUN_O13_INTEGRATION:-true}" \
+  node:24.21.0-bookworm-slim sh -c \
+  './node_modules/.bin/vitest run --config vitest.integration.config.ts --reporter=default \
+     --reporter=junit --outputFile.junit=reports/integration/failures.xml --maxWorkers=1 &&
+   RUN_DELETION_INTEGRATION=true ./node_modules/.bin/vitest run --config vitest.integration.config.ts \
+     --reporter=default --reporter=junit --outputFile.junit=reports/integration/deletions.xml \
+     --maxWorkers=1 apps/server/src/modules/deletions'
