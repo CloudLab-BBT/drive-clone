@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { accountPage, closeAccounts } from './support/accounts.ts';
 import { api } from './support/api.ts';
-import { markDeletionFailed } from './support/deletions.ts';
+import { failNewDeletionsBeforeWorker } from './support/deletions.ts';
 
 test('crea y navega carpetas, protege raíz, renombra y completa borrado recursivo', async ({
   browser,
@@ -84,7 +84,9 @@ test('cancela una carga desde la interfaz mientras se envía al servidor', async
 test('muestra el aviso de error cuando el borrado queda FAILED', async ({ browser }) => {
   const owner = await accountPage(browser, 'owner');
   const folder = `fallo-${Date.now()}`;
+  let restoreFailure: (() => Promise<void>) | undefined;
   try {
+    restoreFailure = await failNewDeletionsBeforeWorker();
     await owner.page.getByLabel('Nombre de la carpeta').fill(folder);
     await owner.page.getByRole('button', { name: 'Crear carpeta' }).click();
     await expect(owner.page.getByRole('button', { name: `Abrir ${folder}` })).toBeVisible();
@@ -98,13 +100,17 @@ test('muestra el aviso de error cuando el borrado queda FAILED', async ({ browse
     const response = await responsePromise;
     expect(response.status()).toBe(202);
     const { deletion } = await response.json();
-    await markDeletionFailed(deletion.id);
+    expect(deletion.status).toBe('PENDING');
     await expect(
       owner.page.getByRole('alert').filter({
         hasText: 'Eliminación fallida. El recurso sigue inaccesible y requiere revisión.',
       }),
     ).toBeVisible();
   } finally {
-    await closeAccounts(owner);
+    try {
+      await restoreFailure?.();
+    } finally {
+      await closeAccounts(owner);
+    }
   }
 });
