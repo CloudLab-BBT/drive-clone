@@ -9,11 +9,6 @@ start_stack
 docker run --rm --network "$network" -v "$PWD:/app" -w /app node:24.21.0-bookworm-slim sh -c \
   'npm ci --prefer-offline --no-audit --fund=false && npm run build'
 
-# Determine Playwright version and image
-playwright_version=$(docker run --rm -v "$PWD:/app" -w /app node:24.21.0-bookworm-slim \
-  node -p "require('./node_modules/@playwright/test/package.json').version")
-playwright_image="mcr.microsoft.com/playwright:v${playwright_version}-noble"
-
 # Run migrations and bootstrap
 docker run --rm --network "$network" -v "$PWD:/app" -w /app \
   -e DATABASE_URL=postgresql://drive:e2e-password@${postgres}:5432/drive \
@@ -57,11 +52,29 @@ done
 [ "$ready" -eq 1 ] || { docker logs "$api"; echo "API isolated not ready." >&2; exit 1; }
 
 # Start frontend web server
+set --
+if [ "${E2E_PERFORMANCE:-0}" != "1" ]; then set -- -p 127.0.0.1:8080:8080; fi
 docker run -d --name "$web" --network "$network" --network-alias web \
-  -p 127.0.0.1:8080:8080 \
+  "$@" \
   -v "$PWD/infra/nginx.conf:/etc/nginx/nginx.conf:ro" \
   -v "$PWD/apps/web/dist:/usr/share/nginx/html:ro" \
   nginx:1.29.4-alpine@sha256:4870c12cd2ca986de501a804b4f506ad3875a0b1874940ba0a2c7f763f1855b2 > /dev/null
+
+if [ "${E2E_PERFORMANCE:-0}" = "1" ]; then
+  mkdir -p "$PWD/reports"
+  report_dir=$(mktemp -d "$PWD/reports/o15.XXXXXX")
+  docker run --rm --network "$network" --user "$(id -u):$(id -g)" \
+    -v "$PWD/tests/performance:/escenario:ro" -v "$report_dir:/resultado" \
+    grafana/k6:1.4.0@sha256:6a3ee54ac0e9ff5527923f6295257453dd88012f32f40dadf0eb1b638cbb21c7 \
+    run --summary-export=/resultado/resumen.json /escenario/list-download.js
+  echo "Resumen k6: $report_dir/resumen.json"
+  exit 0
+fi
+
+# Determine Playwright version and image
+playwright_version=$(docker run --rm -v "$PWD:/app" -w /app node:24.21.0-bookworm-slim \
+  node -p "require('./node_modules/@playwright/test/package.json').version")
+playwright_image="mcr.microsoft.com/playwright:v${playwright_version}-noble"
 
 # Prepare reports directory
 rm -rf reports/e2e 2>/dev/null || docker run --rm -v "$PWD:/app" -w /app node:24.21.0-bookworm-slim rm -rf /app/reports/e2e

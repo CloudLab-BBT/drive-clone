@@ -9,6 +9,7 @@ RUN npm ci
 COPY apps/web apps/web
 RUN npm run build -w @drive-clone/web
 FROM nginx:1.29.4-alpine@sha256:4870c12cd2ca986de501a804b4f506ad3875a0b1874940ba0a2c7f763f1855b2
+RUN apk upgrade --no-cache brotli-libs libcrypto3 libssl3
 COPY infra/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 USER nginx
