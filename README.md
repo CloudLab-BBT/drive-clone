@@ -37,3 +37,4 @@ unitarias con cobertura (`npm run test:coverage`) no requieren base de datos.
 - [Resultados de validación O06](docs/validacion-o06.md).
 - [Carga múltiple, formatos y drag & drop O09](docs/carga-multiple-formatos.md).
 - [Pruebas E2E y regresiones O14](docs/pruebas-e2e-regresiones.md).
+- [Validación de seguridad y rendimiento O15](docs/seguridad-y-rendimiento.md).

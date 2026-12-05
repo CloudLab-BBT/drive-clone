@@ -3,17 +3,16 @@ import fastifyCookie from '@fastify/cookie';
 import fastifyCors from '@fastify/cors';
 import fastifySession from '@fastify/session';
 import fastifyCsrfProtection from '@fastify/csrf-protection';
-import fastifyRateLimit from '@fastify/rate-limit';
+import fastifyHelmet from '@fastify/helmet';
+import { registerRequestLimits } from './platform/request-limits.ts';
 import { pool } from './platform/clients.ts';
 import { readiness } from './platform/health.ts';
 import { authConfig, requireAuthConfig } from './platform/auth-config.ts';
 import { PgSessionStore } from './modules/identity/session-store.ts';
 import { IdentityService } from './modules/identity/identity-service.ts';
 import { authPlugin } from './modules/identity/auth-plugin.ts';
-import { createRequireAuth } from './modules/identity/auth-hooks.ts';
 import './modules/identity/auth-types.ts';
 import { setAppErrorHandler } from './platform/error-handler.ts';
-import { AppError } from './modules/identity/errors.ts';
 import { registerUploadRoutes } from './modules/uploads/routes.ts';
 import { registerEditRoutes } from './modules/editing/routes.ts';
 import { registerShareRoutes } from './modules/sharing/routes.ts';
@@ -38,7 +37,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   requireAuthConfig(sessionSecret);
 
   const app = Fastify({
-    trustProxy: true,
+    trustProxy: (_address, hop) => hop === 0,
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
       redact: [
@@ -52,7 +51,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   const sessionStore = options.sessionStore ?? new PgSessionStore(pool);
   const identityService = options.identityService ?? new IdentityService(pool);
-  app.decorate('requireAuth', createRequireAuth(identityService));
+  await app.register(fastifyHelmet, { strictTransportSecurity: authConfig.cookieSecure });
 
   // 1. Cookies
   await app.register(fastifyCookie);
@@ -67,21 +66,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     credentials: true,
   });
 
-  // 3. Rate Limit
-  const rateLimitEnabled = options.rateLimit !== false;
-  if (rateLimitEnabled) {
-    await app.register(fastifyRateLimit, {
-      global: false,
-      errorResponseBuilder: (_request, context) => {
-        const err = new AppError(
-          'RATE_LIMITED',
-          'Demasiadas solicitudes, intente más tarde',
-          context.statusCode || 429,
-        );
-        return err;
-      },
-    });
-  }
+  await registerRequestLimits(app, identityService, options.rateLimit !== false);
 
   // 4. Gestión de Sesiones persistente en PostgreSQL
   await app.register(fastifySession, {
