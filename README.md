@@ -1,40 +1,101 @@
 # Clon de Drive
 
-Aplicación de almacenamiento y compartición de archivos para el Taller 2 de Cloud Computing. Arquitectura basada en React, Fastify, PostgreSQL y LocalStack S3/SQS.
-
-## Estado del proyecto
-
-El repositorio contiene la especificación v1 de la API, el entorno O02, registro y sesiones O04, autorización común O05 y el recorrido de primera carga O06. Las demás operaciones de archivos y la recuperación avanzada siguen sus tareas asignadas.
+Aplicación de almacenamiento y compartición de archivos para el Taller 2 de
+Cloud Computing. Usa React, NGINX, Fastify, PostgreSQL y LocalStack S3/SQS.
 
 ## Requisitos
 
-- Node.js 24 LTS, versión 24.12 o superior dentro de la rama 24.
-- npm.
+- Node.js 24 LTS, exactamente dentro de `>=24.12.0 <25`; se recomienda
+  `24.21.0-bookworm-slim` para reproducibilidad.
+- Docker Engine con Docker Compose v2.
+- Una licencia activa de LocalStack Pro fuera del repositorio.
+- Puertos libres `8080` para el navegador y `3001` para la salud del worker.
+- Las herramientas locales `npm`, `git`, `pg_dump`, `sha256sum` y `awslocal`.
 
-## Verificación de contratos
+## Instalación desde cero
 
 ```sh
+git clone https://github.com/CloudLab-BBT/drive-clone.git
+cd drive-clone
+node --version
+docker compose version
+cp .env.docker.example .env
 npm ci
-npm run contracts:generate
-npm run check
 ```
 
-`contracts:generate` actualiza OpenAPI y los esquemas de mensajes. `check`
-ejecuta formato, lint, tipos, sincronización de contratos, límite de líneas y
-todas las pruebas; para mantenerlo aislado de los servicios de desarrollo,
-ejecútelo mediante `./scripts/test-integration-isolated.sh`. Las pruebas
-unitarias con cobertura (`npm run test:coverage`) no requieren base de datos.
+Edite `.env` sin confirmar secretos. Configure como mínimo
+`POSTGRES_PASSWORD`, `SESSION_SECRET` con al menos 32 caracteres y
+`LOCALSTACK_AUTH_TOKEN` con un token vigente obtenido fuera del repositorio.
+Mantenga `.env` con fin de línea LF. La imagen
+`localstack/localstack-pro:2026.3.0` aparece con digest fijado en
+`compose.yaml`; requiere licencia activa y habilita S3, SQS y persistencia.
+
+## Arranque y comprobación
+
+```sh
+docker compose up --build -d
+docker compose ps
+curl -fsS http://127.0.0.1:8080/ >/dev/null
+curl -fsS http://127.0.0.1:8080/api/v1/health/live
+curl -fsS http://127.0.0.1:8080/api/v1/health/ready
+docker compose exec -T worker node -e \
+  "fetch('http://localhost:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+```
+
+La pila permanente contiene cinco servicios: `web` en
+`http://127.0.0.1:8080`, `api`, `worker`, `postgres` y `localstack`.
+`temp-init`, `migrate` y `bootstrap` son contenedores de inicialización que
+terminan antes de dejar listos los servicios permanentes.
+
+## Persistencia y reinicio
+
+Los volúmenes nombrados conservan PostgreSQL y LocalStack. Reinicie sin borrar
+datos:
+
+```sh
+docker compose restart
+docker compose ps
+```
+
+No agregue `-v` a `docker compose down` ni use borrado de volúmenes salvo que
+pretenda destruir explícitamente los datos locales.
+
+## Respaldo y restauración acotados
+
+Ejecute el respaldo y la restauración solo en `/tmp`, sin mezclar datos de
+producción ni secretos en nombres o contenido de archivos:
+
+```sh
+docker compose exec -T postgres pg_dump -U drive -d drive \
+  --format=custom > /tmp/drive-postgres.dump
+docker compose exec -T localstack awslocal s3 sync s3://drive-files /tmp/drive-s3
+sha256sum /tmp/drive-postgres.dump $(find /tmp/drive-s3 -type f)
+```
+
+Para restaurar una base aislada, primero cree una base nueva y no restaure
+sobre el volumen vigente sin una copia previa:
+
+```sh
+docker compose exec -T postgres createdb -U drive -T template0 drive_restore
+docker compose exec -T postgres pg_restore -U drive -d drive_restore \
+  --clean --if-exists < /tmp/drive-postgres.dump
+docker compose exec -T localstack awslocal s3 rb s3://drive-files --force
+docker compose exec -T localstack awslocal s3 mb s3://drive-files
+docker compose exec -T localstack awslocal s3 sync /tmp/drive-s3 s3://drive-files
+find /tmp/drive-s3 -type f -exec sha256sum {} +
+```
+
+## Calidad y pruebas
+
+```sh
+npm run check
+./scripts/test-integration-isolated.sh
+./scripts/test-e2e-isolated.sh
+```
 
 ## Documentación
 
-- [Arquitectura y especificaciones](docs/README.md).
-- [Uso del paquete de contratos](packages/contracts/README.md).
-- [Resultados de validación](docs/validacion-o01.md).
-- [Operación del entorno O02](docs/operacion-o02.md).
-- [Resultados de validación O02](docs/validacion-o02.md).
-- [Controles de calidad y CI](docs/controles-calidad.md).
-- [Primera carga por cola O06](docs/carga-o06.md).
-- [Resultados de validación O06](docs/validacion-o06.md).
-- [Carga múltiple, formatos y drag & drop O09](docs/carga-multiple-formatos.md).
-- [Pruebas E2E y regresiones O14](docs/pruebas-e2e-regresiones.md).
-- [Validación de seguridad y rendimiento O15](docs/seguridad-y-rendimiento.md).
+- [Índice de documentación](docs/README.md)
+- [Arquitectura](docs/arquitectura.md)
+- [Guion de demostración O16](docs/guion-demo-o16.md)
+- [Validación técnica O16](docs/validacion-o16.md)

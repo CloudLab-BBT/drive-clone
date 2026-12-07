@@ -4,39 +4,47 @@
 
 Guardar y descargar archivos, múltiples usuarios, carpetas, carga múltiple con drag & drop, cancelación, compartición interna por username y permisos READ/EDIT. EDIT significa renombrar/eliminar; no modifica contenido ni permite subir en carpetas ajenas.
 
-No incluye movimientos, enlaces públicos, edición colaborativa, conversión, descarga de carpetas, antivirus, organizaciones, infraestructura distribuida ni despliegue automático.
+No incluye despliegue continuo (CD), alta disponibilidad (HA), vista previa
+de archivos en navegador ni certificación externa. Tampoco incluye movimientos,
+enlaces públicos, edición colaborativa, conversión, descarga de carpetas,
+antivirus ni organizaciones.
 
-## Componentes
+## Componentes reales
 
-```text
-Navegador → web/NGINX → API → PostgreSQL
-                        ├→ temporal compartido
-                        └→ SQS/LocalStack
-                                 ↓
-                           trabajador → S3/LocalStack
-                                 └→ PostgreSQL + temporal
+```mermaid
+flowchart LR
+    Browser[Navegador] --> Web[web / NGINX]
+    Web --> API[API]
+    API --> Postgres[PostgreSQL 17.7]
+    API --> Temp[/temp_data/]
+    API --> SQS[SQS / LocalStack]
+    SQS --> Worker[worker]
+    Worker --> S3[S3 / LocalStack Pro 2026.3.0]
+    Worker --> Postgres
+    Worker --> Temp
+    Init[temp-init] -.-> Temp
+    Migrate[migrate] --> Postgres
+    Bootstrap[bootstrap] --> LocalStack
+    LocalStack[LocalStack Pro 2026.3.0] --> S3
+    LocalStack --> SQS
 ```
 
-Cinco servicios permanentes: web, api, worker, postgres y localstack. API y worker usan la misma imagen backend con comandos distintos. Inicialización, migración y tests son ejecuciones adicionales. Solo web se publica por loopback; diagnósticos mediante perfil explícito. No mantener transacciones SQL durante red o transferencia de archivos.
+La pila tiene cinco servicios permanentes: `web`, `api`, `worker`, `postgres`
+y `localstack`. `api` y `worker` usan la misma imagen con comandos distintos.
+Los contenedores `temp-init`, `migrate` y `bootstrap` realizan inicialización y
+terminan. Solo `web` publica `127.0.0.1:8080`.
 
 ## Estructura acordada
 
-| Ruta | Responsabilidad y dependencias |
-| --- | --- |
-| `apps/web/` | React por funcionalidades; consume contratos y `/api/v1`. |
-| `apps/server/src/modules/identity/` | Registro, sesiones y raíz; usa persistencia. |
-| `apps/server/src/modules/resources/` | Árbol, consulta y edición; usa autorización común. |
-| `apps/server/src/modules/sharing/` | Concesiones, herencia y política común. |
-| `apps/server/src/modules/uploads/` | Reservas, recepción, estado y cancelación. |
-| `apps/server/src/platform/` | Configuración, DB, S3, SQS y logs. |
-| `apps/server/src/worker/` | Outbox, consumo, limpieza y recuperación en ciclos independientes. |
-| `packages/contracts/` | Esquemas HTTP, DTO derivados, OpenAPI y mensajes v1. |
-| `infra/` | Dockerfiles, proxy y provisión idempotente. |
-| `tests/e2e/` | Navegador y datos sintéticos de tres usuarios. |
-| `tests/performance/` | k6 y condiciones de medición. |
-| `docs/` | Decisiones, operación y evidencia. |
-
-Actualmente existen `packages/contracts/` y `docs/`. Las demás rutas describen la estructura prevista para la implementación.
+| Ruta                  | Responsabilidad y dependencias                            |
+| --------------------- | --------------------------------------------------------- |
+| `apps/web/`           | React por funcionalidades; consume contratos y `/api/v1`. |
+| `apps/server/`        | API, identidad, recursos, compartición, cargas y worker.  |
+| `packages/contracts/` | Esquemas HTTP, DTO derivados, OpenAPI y mensajes v1.      |
+| `infra/`              | Dockerfiles, proxy y provisión idempotente.               |
+| `e2e/`                | Navegador, datos sintéticos y regresiones Playwright.     |
+| `scripts/`            | Ejecución aislada, formato y comprobaciones operativas.   |
+| `docs/`               | Decisiones, operación y evidencia.                        |
 
 ## Separación de responsabilidades
 
@@ -48,6 +56,11 @@ No se agregan microservicios, Redis, JWT, GraphQL, CQRS, event sourcing, Kuberne
 
 El entorno y la persistencia son necesarios para implementar identidad y autorización. Las cargas y las carpetas dependen de esos componentes; la compartición y la edición requieren, además, consulta y navegación de recursos.
 
-## Límite operativo
+## Limitaciones operativas
 
-El volumen temporal compartido limita la ejecución a un host. Antes de integrar almacenamiento y colas se deben validar el acceso a LocalStack, la persistencia tras reinicio y las versiones de las imágenes. La emulación local no permite evaluar las garantías de disponibilidad de AWS.
+1. **Límite de host único:** `api` y `worker` comparten el volumen local
+   `temp_data:/app/temp`. Esto impide escalar ambos en nodos separados sin
+   reemplazar ese almacenamiento temporal por una solución compartida real.
+2. **Emulación local vs. AWS real:** LocalStack emula S3 y SQS/DLQ en desarrollo
+   y CI, pero no permite medir latencia de red real, cuotas gestionadas,
+   políticas IAM granulares ni garantías de disponibilidad de AWS.
