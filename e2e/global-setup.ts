@@ -18,9 +18,12 @@ export default async function setup(config: FullConfig) {
       await page.getByLabel('Nombre de usuario').fill(username);
       await page.getByLabel('Contraseña').fill(`E2e!${randomUUID()}secure-pass`);
       await page.getByRole('button', { name: 'Registrarse' }).click();
-      await page.getByRole('heading', { name: 'Mi Unidad' }).waitFor();
+      await page.getByRole('navigation', { name: 'Secciones' }).waitFor();
       const state = `${stateDir}/${role}.json`;
-      const rootId = (await page.locator('.card code').textContent())?.trim();
+      const rootId = await page.evaluate(async () => {
+        const response = await fetch('/api/v1/auth/me');
+        return ((await response.json()) as { user?: { rootId?: string } }).user?.rootId;
+      });
       if (!rootId) throw new Error(`No se encontró la raíz de ${role}`);
       await context.storageState({ path: state });
       accounts[role] = { username, state, rootId };
