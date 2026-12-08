@@ -9,7 +9,7 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
   const ALLOWED_ORIGIN = 'http://127.0.0.1:8080';
 
   beforeAll(async () => {
-    // Para la suite principal desactivamos rateLimit para evitar que los tests se bloqueen entre sí
+    // Sin límite de tasa: las pruebas comparten la misma IP.
     app = await buildApp({ rateLimit: false });
     await app.ready();
   });
@@ -19,7 +19,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     await closeClients();
   });
 
-  // Helper para obtener token CSRF y cookie de sesión previa
   async function getCsrfSession(): Promise<{ csrfToken: string; cookie: string }> {
     const res = await app.inject({
       method: 'GET',
@@ -55,7 +54,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
       expect(body.user.id).toBeDefined();
       expect(body.user.rootId).toBeDefined();
 
-      // Verificar en BD que la raíz se creó con los atributos protegidos
       const rootRes = await pool.query(
         'SELECT id, "ownerId", "parentId", kind, "isRoot", status FROM "Resource" WHERE id = $1',
         [body.user.rootId],
@@ -91,7 +89,11 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
       const res1 = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/register',
-        headers: { origin: ALLOWED_ORIGIN, 'x-csrf-token': session1.csrfToken, cookie: session1.cookie },
+        headers: {
+          origin: ALLOWED_ORIGIN,
+          'x-csrf-token': session1.csrfToken,
+          cookie: session1.cookie,
+        },
         payload: { username: u3, password: p15 },
       });
       expect(res1.statusCode).toBe(201);
@@ -103,7 +105,11 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
       const res2 = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/register',
-        headers: { origin: ALLOWED_ORIGIN, 'x-csrf-token': session2.csrfToken, cookie: session2.cookie },
+        headers: {
+          origin: ALLOWED_ORIGIN,
+          'x-csrf-token': session2.csrfToken,
+          cookie: session2.cookie,
+        },
         payload: { username: u32, password: p128 },
       });
       expect(res2.statusCode).toBe(201);

@@ -53,10 +53,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   const identityService = options.identityService ?? new IdentityService(pool);
   await app.register(fastifyHelmet, { strictTransportSecurity: authConfig.cookieSecure });
 
-  // 1. Cookies
   await app.register(fastifyCookie);
 
-  // 2. CORS
   const allowedOrigins = authConfig.corsOrigin
     .split(',')
     .map((o) => o.trim())
@@ -68,7 +66,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   await registerRequestLimits(app, identityService, options.rateLimit !== false);
 
-  // 4. Gestión de Sesiones persistente en PostgreSQL
   await app.register(fastifySession, {
     secret: sessionSecret,
     cookieName: authConfig.sessionCookieName,
@@ -84,7 +81,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     },
   });
 
-  // 5. Protección CSRF vinculada a sesión
   await app.register(fastifyCsrfProtection, {
     sessionPlugin: '@fastify/session',
     getToken: (req) => {
@@ -96,7 +92,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   setAppErrorHandler(app);
 
-  // 6. Healthchecks existentes
   app.get('/api/v1/health/live', async () => ({ status: 'ok' }));
   app.get('/api/v1/health/ready', async (_request, reply) => {
     const result = await (options.readinessCheck ?? readiness)();
@@ -108,7 +103,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
   app.get('/internal/health/diagnostics', async () => (options.readinessCheck ?? readiness)());
 
-  // 7. Módulo de Identidad y Sesiones (O04)
   await app.register(authPlugin, {
     prefix: '/api/v1',
     identityService,

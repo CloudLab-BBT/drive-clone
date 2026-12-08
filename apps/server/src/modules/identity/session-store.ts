@@ -11,10 +11,6 @@ export interface StoredSession {
   expiresAt: Date;
 }
 
-/**
- * Store de sesiones compatible con @fastify/session v11 que persiste en PostgreSQL.
- * Implementa get, set, compareAndSet y destroy con callbacks.
- */
 export class PgSessionStore extends EventEmitter {
   private pool: Pool;
 
@@ -24,88 +20,41 @@ export class PgSessionStore extends EventEmitter {
   }
 
   get(sid: string, callback: (err: Error | null, result?: Session | null) => void): void {
-    this.pool.query(
-      'SELECT id, "userId", data, "createdAt", "lastSeenAt", "expiresAt" FROM "Session" WHERE id = $1 AND "expiresAt" > NOW()',
-      [sid],
-    ).then((result) => {
-      if (result.rows.length === 0) {
-        callback(null, null);
-        return;
-      }
-      const row = result.rows[0];
-      callback(null, row.data as Session);
-    }).catch((err) => {
-      callback(err as Error);
-    });
+    this.pool
+      .query(
+        'SELECT id, "userId", data, "createdAt", "lastSeenAt", "expiresAt" FROM "Session" WHERE id = $1 AND "expiresAt" > NOW()',
+        [sid],
+      )
+      .then((result) => {
+        if (result.rows.length === 0) {
+          callback(null, null);
+          return;
+        }
+        const row = result.rows[0];
+        callback(null, row.data as Session);
+      })
+      .catch((err) => {
+        callback(err as Error);
+      });
   }
 
   set(sid: string, session: Session, callback: (err?: Error | null) => void): void {
-    const userId = ((session as any).userId as string) ?? ((session as any).user?.id as string) ?? null;
+    const userId =
+      ((session as any).userId as string) ?? ((session as any).user?.id as string) ?? null;
     const expiresAt = this.extractExpiresAt(session);
     const data = JSON.stringify(session);
 
-    this.pool.query(
-      `INSERT INTO "Session" (id, "userId", data, "createdAt", "lastSeenAt", "expiresAt")
+    this.pool
+      .query(
+        `INSERT INTO "Session" (id, "userId", data, "createdAt", "lastSeenAt", "expiresAt")
        VALUES ($1, $2, $3, NOW(), NOW(), $4)
        ON CONFLICT (id) DO UPDATE SET
          "userId" = EXCLUDED."userId",
          data = EXCLUDED.data,
          "lastSeenAt" = NOW(),
          "expiresAt" = EXCLUDED."expiresAt"`,
-      [sid, userId, data, expiresAt],
-    ).then(() => {
-      callback(null);
-    }).catch((err) => {
-      callback(err as Error);
-    });
-  }
-
-  compareAndSet(
-    sid: string,
-    expectedGeneration: string,
-    session: Session,
-    callback: (err?: Error | null) => void,
-  ): void {
-    this.pool.query(
-      'SELECT data FROM "Session" WHERE id = $1 AND "expiresAt" > NOW()',
-      [sid],
-    ).then((result) => {
-      if (result.rows.length === 0) {
-        const error = new Error('The session does not exist or has changed');
-        (error as any).code = 'ENOENT';
-        callback(error);
-        return;
-      }
-
-      const storedData = result.rows[0].data as Record<string, any>;
-      const storedGeneration = storedData?.__fastifySessionMetadata?.generation ?? sid;
-
-      if (expectedGeneration && storedGeneration !== expectedGeneration) {
-        const error = new Error('The session does not exist or has changed');
-        (error as any).code = 'ENOENT';
-        callback(error);
-        return;
-      }
-
-      const userId = ((session as any).userId as string) ?? ((session as any).user?.id as string) ?? null;
-      const expiresAt = this.extractExpiresAt(session);
-      const data = JSON.stringify(session);
-
-      return this.pool.query(
-        `UPDATE "Session"
-         SET "userId" = $2, data = $3, "lastSeenAt" = NOW(), "expiresAt" = $4
-         WHERE id = $1`,
         [sid, userId, data, expiresAt],
-      ).then(() => {
-        callback(null);
-      });
-    }).catch((err) => {
-      callback(err as Error);
-    });
-  }
-
-  destroy(sid: string, callback: (err?: Error | null) => void): void {
-    this.pool.query('DELETE FROM "Session" WHERE id = $1', [sid])
+      )
       .then(() => {
         callback(null);
       })
@@ -114,9 +63,64 @@ export class PgSessionStore extends EventEmitter {
       });
   }
 
-  /**
-   * Limpiar sesiones expiradas.
-   */
+  compareAndSet(
+    sid: string,
+    expectedGeneration: string,
+    session: Session,
+    callback: (err?: Error | null) => void,
+  ): void {
+    this.pool
+      .query('SELECT data FROM "Session" WHERE id = $1 AND "expiresAt" > NOW()', [sid])
+      .then((result) => {
+        if (result.rows.length === 0) {
+          const error = new Error('The session does not exist or has changed');
+          (error as any).code = 'ENOENT';
+          callback(error);
+          return;
+        }
+
+        const storedData = result.rows[0].data as Record<string, any>;
+        const storedGeneration = storedData?.__fastifySessionMetadata?.generation ?? sid;
+
+        if (expectedGeneration && storedGeneration !== expectedGeneration) {
+          const error = new Error('The session does not exist or has changed');
+          (error as any).code = 'ENOENT';
+          callback(error);
+          return;
+        }
+
+        const userId =
+          ((session as any).userId as string) ?? ((session as any).user?.id as string) ?? null;
+        const expiresAt = this.extractExpiresAt(session);
+        const data = JSON.stringify(session);
+
+        return this.pool
+          .query(
+            `UPDATE "Session"
+         SET "userId" = $2, data = $3, "lastSeenAt" = NOW(), "expiresAt" = $4
+         WHERE id = $1`,
+            [sid, userId, data, expiresAt],
+          )
+          .then(() => {
+            callback(null);
+          });
+      })
+      .catch((err) => {
+        callback(err as Error);
+      });
+  }
+
+  destroy(sid: string, callback: (err?: Error | null) => void): void {
+    this.pool
+      .query('DELETE FROM "Session" WHERE id = $1', [sid])
+      .then(() => {
+        callback(null);
+      })
+      .catch((err) => {
+        callback(err as Error);
+      });
+  }
+
   async cleanExpired(): Promise<number> {
     const result = await this.pool.query('DELETE FROM "Session" WHERE "expiresAt" <= NOW()');
     return result.rowCount ?? 0;

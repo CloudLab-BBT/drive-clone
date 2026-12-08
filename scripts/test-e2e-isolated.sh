@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 set -eu
 
-# Load stack provisioning helper (defines variables and cleanup function)
+# Define los nombres de la pila y la función de limpieza.
 . "$(dirname "$0")/e2e-stack.sh"
 start_stack
 
-# Build monorepo
+# Compilación
 docker run --rm --network "$network" -v "$PWD:/app" -w /app node:24.21.0-bookworm-slim sh -c \
   'npm ci --prefer-offline --no-audit --fund=false && npm run build'
 
-# Run migrations and bootstrap
+# Migraciones y recursos iniciales
 docker run --rm --network "$network" -v "$PWD:/app" -w /app \
   -e DATABASE_URL=postgresql://drive:e2e-password@${postgres}:5432/drive \
   -e AWS_ENDPOINT=http://localstack:4566 -e AWS_REGION=us-east-1 \
@@ -22,7 +22,7 @@ docker run --rm --network "$network" -v "$PWD:/app" -w /app \
   -e AWS_ACCESS_KEY_ID=test -e AWS_SECRET_ACCESS_KEY=test \
   node:24.21.0-bookworm-slim npm run bootstrap -w @drive-clone/server
 
-# Start API server
+# API
 docker run -d --name "$api" --network "$network" --network-alias api \
   -v "$PWD:/app" -w /app \
   -v "${temp_vol}:/tmp/drive-clone-e2e-temp" \
@@ -34,7 +34,7 @@ docker run -d --name "$api" --network "$network" --network-alias api \
   -e TEMP_DIR=/tmp/drive-clone-e2e-temp \
   node:24.21.0-bookworm-slim npm run dev -w @drive-clone/server > /dev/null
 
-# Start worker
+# Worker
 docker run -d --name "$worker" --network "$network" -v "$PWD:/app" -w /app \
   -v "${temp_vol}:/tmp/drive-clone-e2e-temp" \
   -e DATABASE_URL=postgresql://drive:e2e-password@${postgres}:5432/drive \
@@ -43,7 +43,7 @@ docker run -d --name "$worker" --network "$network" -v "$PWD:/app" -w /app \
   -e TEMP_DIR=/tmp/drive-clone-e2e-temp \
   node:24.21.0-bookworm-slim npm run worker -w @drive-clone/server > /dev/null
 
-# Wait for API health
+# Espera a que la API esté lista
 ready=0
 for attempt in $(seq 1 60); do
   if docker exec "$api" node -e "fetch('http://localhost:3000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" > /dev/null 2>&1; then ready=1; break; fi
@@ -51,7 +51,7 @@ for attempt in $(seq 1 60); do
 done
 [ "$ready" -eq 1 ] || { docker logs "$api"; echo "API isolated not ready." >&2; exit 1; }
 
-# Start frontend web server
+# Frontend
 set --
 if [ "${E2E_PERFORMANCE:-0}" != "1" ]; then set -- -p 127.0.0.1:8080:8080; fi
 docker run -d --name "$web" --network "$network" --network-alias web \
@@ -71,16 +71,16 @@ if [ "${E2E_PERFORMANCE:-0}" = "1" ]; then
   exit 0
 fi
 
-# Determine Playwright version and image
+# Imagen de Playwright según la versión instalada
 playwright_version=$(docker run --rm -v "$PWD:/app" -w /app node:24.21.0-bookworm-slim \
   node -p "require('./node_modules/@playwright/test/package.json').version")
 playwright_image="mcr.microsoft.com/playwright:v${playwright_version}-noble"
 
-# Prepare reports directory
+# Carpeta de reportes
 rm -rf reports/e2e 2>/dev/null || docker run --rm -v "$PWD:/app" -w /app node:24.21.0-bookworm-slim rm -rf /app/reports/e2e
 mkdir -p reports/e2e
 
-# Run Playwright tests
+# Pruebas E2E
 docker run --rm --network "$network" -v "$PWD:/app" -w /app \
   -e BASE_URL=http://web:8080 \
   -e E2E_DATABASE_URL=postgresql://drive:e2e-password@${postgres}:5432/drive \

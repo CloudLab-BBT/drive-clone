@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { validateUsername } from './username.ts';
 import { hashPassword, validatePassword, verifyPassword } from './password.ts';
-import { ForbiddenError, InvalidCredentialsError, InvalidInputError, UsernameTakenError } from './errors.ts';
+import {
+  ForbiddenError,
+  InvalidCredentialsError,
+  InvalidInputError,
+  UsernameTakenError,
+} from './errors.ts';
 
 export interface UserSummary {
   id: string;
@@ -10,7 +15,7 @@ export interface UserSummary {
   rootId: string;
 }
 
-// Hash ficticio para timing constante en usuarios inexistentes
+// Evita distinguir usuarios inexistentes por el tiempo de respuesta.
 const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$6u/mYxJm9a2W0N/0Q9p4Q';
 
 export class IdentityService {
@@ -20,9 +25,6 @@ export class IdentityService {
     this.pool = pool;
   }
 
-  /**
-   * Registro atómico transaccional de Usuario y carpeta Raíz protegida.
-   */
   async register(input: { username: string; password: string }): Promise<UserSummary> {
     const userVal = validateUsername(input.username);
     if (!userVal.valid || !userVal.normalized) {
@@ -43,14 +45,12 @@ export class IdentityService {
     try {
       await client.query('BEGIN');
 
-      // 1. Insertar usuario
       await client.query(
         `INSERT INTO "User" (id, username, "passwordHash", "reservedBytes", "usedBytes", "createdAt")
          VALUES ($1, $2, $3, 0, 0, NOW())`,
         [userId, username, passwordHash],
       );
 
-      // 2. Insertar carpeta raíz protegida
       await client.query(
         `INSERT INTO "Resource" (id, "ownerId", "parentId", kind, name, "nameKey", "isRoot", status, "createdAt", "updatedAt")
          VALUES ($1, $2, NULL, 'FOLDER', 'root', 'root', true, 'ACTIVE', NOW(), NOW())`,
@@ -61,7 +61,7 @@ export class IdentityService {
       return { id: userId, username, rootId };
     } catch (error: any) {
       await client.query('ROLLBACK');
-      // Código PostgreSQL 23505: unique_violation (username duplicado)
+      // 23505: unique_violation de PostgreSQL.
       if (error?.code === '23505') {
         throw new UsernameTakenError('El nombre de usuario ya está en uso');
       }
@@ -71,9 +71,6 @@ export class IdentityService {
     }
   }
 
-  /**
-   * Autenticación con verificación de contraseña Argon2id y mitigación de enumeración.
-   */
   async login(input: { username: string; password: string }): Promise<UserSummary> {
     if (typeof input.username !== 'string' || typeof input.password !== 'string') {
       throw new InvalidCredentialsError('Credenciales inválidas');
@@ -91,7 +88,7 @@ export class IdentityService {
     );
 
     if (result.rows.length === 0) {
-      // Mitigación de timing attack: ejecutar verificación contra hash ficticio
+      // Mismo costo de Argon2id aunque el usuario no exista.
       await verifyPassword(DUMMY_HASH, input.password);
       throw new InvalidCredentialsError('Credenciales inválidas');
     }
@@ -109,9 +106,6 @@ export class IdentityService {
     };
   }
 
-  /**
-   * Obtener datos del usuario autenticado actual y su raíz.
-   */
   async getUser(userId: string): Promise<UserSummary | null> {
     const result = await this.pool.query(
       `SELECT u.id, u.username, r.id AS "rootId"
@@ -129,12 +123,11 @@ export class IdentityService {
     };
   }
 
-  /**
-   * Verificar que un recurso no sea la raíz protegida ante operaciones prohibidas.
-   */
   assertNotRoot(resource: { isRoot?: boolean }): void {
     if (resource.isRoot) {
-      throw new ForbiddenError('La raíz está protegida y no puede modificarse, compartirse ni eliminarse');
+      throw new ForbiddenError(
+        'La raíz está protegida y no puede modificarse, compartirse ni eliminarse',
+      );
     }
   }
 }

@@ -8,7 +8,7 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
   const ALLOWED_ORIGIN = 'http://127.0.0.1:8080';
 
   beforeAll(async () => {
-    // Para la suite principal desactivamos rateLimit para evitar que los tests se bloqueen entre sí
+    // Sin límite de tasa: las pruebas comparten la misma IP.
     app = await buildApp({ rateLimit: false });
     await app.ready();
   });
@@ -18,7 +18,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     await closeClients();
   });
 
-  // Helper para obtener token CSRF y cookie de sesión previa
   async function getCsrfSession(): Promise<{ csrfToken: string; cookie: string }> {
     const res = await app.inject({
       method: 'GET',
@@ -101,13 +100,21 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
         app.inject({
           method: 'POST',
           url: '/api/v1/auth/register',
-          headers: { origin: ALLOWED_ORIGIN, 'x-csrf-token': sessionA.csrfToken, cookie: sessionA.cookie },
+          headers: {
+            origin: ALLOWED_ORIGIN,
+            'x-csrf-token': sessionA.csrfToken,
+            cookie: sessionA.cookie,
+          },
           payload: { username: targetUser, password: 'password-de-prueba-15' },
         }),
         app.inject({
           method: 'POST',
           url: '/api/v1/auth/register',
-          headers: { origin: ALLOWED_ORIGIN, 'x-csrf-token': sessionB.csrfToken, cookie: sessionB.cookie },
+          headers: {
+            origin: ALLOWED_ORIGIN,
+            'x-csrf-token': sessionB.csrfToken,
+            cookie: sessionB.cookie,
+          },
           payload: { username: targetUser, password: 'password-de-prueba-15' },
         }),
       ]);

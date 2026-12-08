@@ -8,7 +8,7 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
   const ALLOWED_ORIGIN = 'http://127.0.0.1:8080';
 
   beforeAll(async () => {
-    // Para la suite principal desactivamos rateLimit para evitar que los tests se bloqueen entre sí
+    // Sin límite de tasa: las pruebas comparten la misma IP.
     app = await buildApp({ rateLimit: false });
     await app.ready();
   });
@@ -18,7 +18,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     await closeClients();
   });
 
-  // Helper para obtener token CSRF y cookie de sesión previa
   async function getCsrfSession(): Promise<{ csrfToken: string; cookie: string }> {
     const res = await app.inject({
       method: 'GET',
@@ -30,7 +29,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     return { csrfToken: body.csrfToken, cookie };
   }
 
-  // --- 2. Login ---
   describe('Inicio de sesión', () => {
     const loginUser = 'logintest' + Math.floor(Math.random() * 10000);
     const loginPass = 'password-de-login-valido-15';
@@ -93,5 +91,4 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
       expect(res.json().message).toBe('Credenciales inválidas');
     });
   });
-
 });

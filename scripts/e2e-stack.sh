@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -eu
 
-# Helper script to provision the isolated Docker stack for E2E tests.
-# Returns exported variables: prefix, network, postgres, localstack, api, worker, web
+# Levanta la pila Docker aislada para las pruebas E2E.
+# Exporta: prefix, network, postgres, localstack, api, worker, web.
 
 prefix="drive-clone-e2e-$(date +%s)-$$"
 network="${prefix}-network"
