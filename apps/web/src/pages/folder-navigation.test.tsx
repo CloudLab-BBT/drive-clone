@@ -4,19 +4,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { apiFetch } from '../api/client.ts';
 import { FileList } from './FileList.tsx';
 
-const { addFiles } = vi.hoisted(() => ({ addFiles: vi.fn() }));
 vi.mock('../api/client.ts', () => ({ apiFetch: vi.fn() }));
 vi.mock('../context/AuthContext.tsx', () => ({ useAuth: () => ({ user: { rootId: 'raiz' } }) }));
-vi.mock('./useUploadBatch.ts', () => ({
-  useUploadBatch: () => ({ files: [], notice: '', addFiles, cancel: vi.fn() }),
-}));
 
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
 
-it('crea en la ubicación abierta, apunta la carga al destino y permite volver a la raíz', async () => {
+it('crea en la ubicación abierta, informa el destino de carga y permite volver a la raíz', async () => {
   const created = vi.fn();
   vi.mocked(apiFetch).mockImplementation(async (path, options) => {
     if (path === '/api/v1/folders') {
@@ -29,7 +25,9 @@ it('crea en la ubicación abierta, apunta la carga al destino y permite volver a
         : [];
     return { items, nextCursor: null } as never;
   });
-  const { container } = render(<FileList rootId="raiz" title="Mi unidad" manageFolders />);
+  const located = vi.fn();
+  render(<FileList rootId="raiz" title="Mi unidad" manageFolders onLocation={located} />);
+  expect(located).toHaveBeenLastCalledWith('raiz');
   const open = await screen.findByRole('button', { name: 'Abrir Documentos' });
   open.focus();
   expect(document.activeElement).toBe(open);
@@ -44,10 +42,7 @@ it('crea en la ubicación abierta, apunta la carga al destino y permite volver a
   fireEvent.click(screen.getByRole('button', { name: 'Crear carpeta' }));
   await screen.findByText('Carpeta creada');
   expect(created).toHaveBeenCalledWith({ parentId: 'hija', name: 'Nueva' });
-  fireEvent.change(container.querySelector('input[type=file]')!, {
-    target: { files: [new File(['texto'], 'prueba.txt')] },
-  });
-  expect(addFiles).toHaveBeenCalledWith(expect.anything(), 'hija');
+  expect(located).toHaveBeenLastCalledWith('hija');
   fireEvent.click(screen.getByRole('button', { name: 'Mi unidad' }));
   expect(await screen.findByRole('button', { name: 'Abrir Documentos' })).toBeTruthy();
 });

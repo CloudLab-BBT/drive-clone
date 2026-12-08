@@ -29,20 +29,32 @@ export function FolderForm({ parentId, onCreated }: { parentId: string; onCreate
   }
 
   return (
-    <form
-      onSubmit={(event) => void submit(event)}
-      className="folder-create"
-      aria-label="Nueva carpeta"
-    >
+    <form onSubmit={(event) => void submit(event)} className="newfolder" aria-label="Nueva carpeta">
+      <span className="newfolder-title" aria-hidden="true">
+        Nueva carpeta
+      </span>
       <label>
-        Nombre de la carpeta
-        <input required value={name} onChange={(event) => setName(event.target.value)} />
+        <span className="sr-only">Nombre de la carpeta</span>
+        <input
+          required
+          value={name}
+          placeholder="Nombre de la carpeta"
+          onChange={(event) => setName(event.target.value)}
+        />
       </label>
-      <button className="btn btn-secondary" type="submit" disabled={pending}>
+      <button className="btn" type="submit" disabled={pending}>
         {pending ? 'Creando carpeta…' : 'Crear carpeta'}
       </button>
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
+      {notice && (
+        <p role="status" className="form-note">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="form-note is-error">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

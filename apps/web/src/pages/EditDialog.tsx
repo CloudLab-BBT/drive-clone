@@ -71,7 +71,7 @@ export function EditDialog({
 
   return (
     <dialog
-      className="share-dialog"
+      className="dialog"
       ref={dialog}
       aria-labelledby={title}
       aria-describedby={deleting ? summary : undefined}
@@ -83,39 +83,54 @@ export function EditDialog({
       <h2 id={title}>
         {deleting ? 'Eliminar' : 'Renombrar'} {resource.name}
       </h2>
-      {deleting && (
-        <div id={summary}>
-          <p>
-            {resource.kind === 'FOLDER'
-              ? 'Se eliminará la carpeta y todo su contenido, incluidas las subcarpetas. Las cargas afectadas se cancelarán.'
-              : 'Se eliminará este archivo y dejará de estar disponible para nuevas descargas.'}
-          </p>
-          {impact && <p>{impact} El total puede cambiar antes de confirmar.</p>}
-          {resource.effectivePermission === 'EDIT' && (
-            <p>Se eliminará el recurso del propietario y para todas las personas con acceso.</p>
-          )}
-        </div>
-      )}
-      {error && <p role="alert">{error}</p>}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        {!deleting && (
-          <label>
-            Nuevo nombre
-            <input value={name} required onChange={(event) => setName(event.target.value)} />
-          </label>
+      <div className="d-body">
+        {deleting && (
+          <div id={summary} className="d-text">
+            <p>
+              {resource.kind === 'FOLDER'
+                ? 'Se eliminará la carpeta y todo su contenido, incluidas las subcarpetas. Las cargas afectadas se cancelarán.'
+                : 'Se eliminará este archivo y dejará de estar disponible para nuevas descargas.'}
+            </p>
+            {impact && <p>{impact} El total puede cambiar antes de confirmar.</p>}
+            {resource.effectivePermission === 'EDIT' && (
+              <p>Se eliminará el recurso del propietario y para todas las personas con acceso.</p>
+            )}
+          </div>
         )}
-        <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>
+        {error && <p role="alert">{error}</p>}
+        <form
+          id={`${title}-form`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          {!deleting && (
+            <label className="fld">
+              Nuevo nombre
+              <input value={name} required onChange={(event) => setName(event.target.value)} />
+            </label>
+          )}
+        </form>
+      </div>
+      <div className="d-foot">
+        <button
+          type="button"
+          className="btn btn-plain"
+          disabled={busy}
+          onClick={() => dialog.current?.close()}
+        >
           Cancelar
         </button>
-        <button type="submit" disabled={busy}>
+        <button
+          type="submit"
+          form={`${title}-form`}
+          className={deleting ? 'btn btn-danger' : 'btn btn-primary'}
+          disabled={busy}
+        >
           {deleting ? 'Confirmar eliminación' : 'Guardar nombre'}
         </button>
-      </form>
+      </div>
     </dialog>
   );
 }

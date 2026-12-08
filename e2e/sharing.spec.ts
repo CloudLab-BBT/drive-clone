@@ -1,6 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { accountPage, closeAccounts } from './support/accounts.ts';
 import { api } from './support/api.ts';
+
+async function openSharedTab(page: Page) {
+  await page
+    .getByRole('navigation', { name: 'Secciones' })
+    .getByRole('button', { name: 'Compartidos conmigo' })
+    .click();
+}
 
 test('comparte sin exponer ancestros, limita READ y conserva permiso heredado al revocar', async ({
   browser,
@@ -53,13 +60,12 @@ test('comparte sin exponer ancestros, limita READ y conserva permiso heredado al
     expect((await api(reader.page, `/api/v1/folders/${child.id}/children`)).status).toBe(200);
     expect((await api(outsider.page, `/api/v1/folders/${child.id}/children`)).status).toBe(404);
     await reader.page.reload();
+    await openSharedTab(reader.page);
     const sharedSection = reader.page.getByRole('region', { name: 'Compartidos conmigo' });
     await sharedSection.getByRole('button', { name: `Abrir ${sharedName}` }).click();
     await sharedSection.getByRole('button', { name: `Abrir ${childName}` }).click();
     await expect(sharedSection.getByRole('button', { name: 'Crear carpeta' })).toHaveCount(0);
-    await expect(sharedSection.getByRole('button', { name: 'Seleccionar archivos' })).toHaveCount(
-      0,
-    );
+    await expect(sharedSection.getByRole('button', { name: 'Subir archivos' })).toHaveCount(0);
     await expect(sharedSection.locator('#upload-files')).toHaveCount(0);
     const denied = await api(reader.page, '/api/v1/folders', 'POST', {
       parentId: child.id,
@@ -77,6 +83,7 @@ test('comparte sin exponer ancestros, limita READ y conserva permiso heredado al
       childDialog.getByRole('status').filter({ hasText: 'Conserva acceso heredado de lectura' }),
     ).toBeVisible();
     await reader.page.reload();
+    await openSharedTab(reader.page);
     const inherited = reader.page.getByRole('region', { name: 'Compartidos conmigo' });
     await inherited.getByRole('button', { name: `Abrir ${sharedName}` }).click();
     await expect(inherited.getByText(privateName)).toHaveCount(0);
