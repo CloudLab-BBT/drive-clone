@@ -2,12 +2,13 @@
 
 Fecha: 2026-11-18. Alcance: base reproducible, migración, recursos S3/SQS y diagnósticos. La API de archivos, sesiones y procesamiento de trabajos pertenecen a tareas posteriores. El proceso `worker` de O02 expone salud; todavía no consume mensajes.
 
+> Actualizado en O16: LocalStack Community 4.10.0 reemplaza a la edición Pro y ya no requiere token. La persistencia de objetos se describe más abajo.
+
 ## Requisitos y configuración
 
 - Docker Engine con Compose y acceso a las imágenes fijadas en `compose.yaml`.
-- Acceso válido a LocalStack con S3, SQS y persistencia; token individual fuera del repositorio. Comprobar que el plan permite estos servicios y su uso en CI antes de considerarlo validado.
-- Copiar `.env.docker.example` a `.env` y reemplazar la contraseña y el token. No usar el ejemplo como credencial real. El archivo `.env` está ignorado por Git.
-- Se usa Node 24.21.0, PostgreSQL 17.7, NGINX 1.29.4 y LocalStack Pro 2026.3.0 con digest fijado. Las dependencias npm se fijan en `package-lock.json`. La imagen con licencia requiere un token válido; además, el plan debe habilitar persistencia.
+- Copiar `.env.docker.example` a `.env` y reemplazar la contraseña de PostgreSQL y el secreto de sesión. No usar el ejemplo como credencial real. El archivo `.env` está ignorado por Git.
+- Se usa Node 24.21.0, PostgreSQL 17.7, NGINX 1.29.4 y LocalStack Community 4.10.0 con digest fijado. Las dependencias npm se fijan en `package-lock.json`. LocalStack no necesita cuenta ni token.
 
 ## Arranque
 
@@ -24,15 +25,15 @@ El navegador usa `http://127.0.0.1:8080`. Solo ese puerto se publica en loopback
 
 ## Servicios y datos
 
-| Servicio | Función | Persistencia |
-| --- | --- | --- |
-| `web` | NGINX y React compilado; proxy `/api/` sin buffering de solicitudes | Imagen |
-| `api` | HTTP y liveness/readiness | Volumen `temp_data` |
-| `worker` | Proceso separado; salud de dependencias en O02 | Volumen `temp_data` |
-| `postgres` | Esquema relacional | Volumen `postgres_data` |
-| `localstack` | S3, SQS y DLQ | Volumen `localstack_data`, con `PERSISTENCE=1` |
+| Servicio     | Función                                                             | Persistencia                                   |
+| ------------ | ------------------------------------------------------------------- | ---------------------------------------------- |
+| `web`        | NGINX y React compilado; proxy `/api/` sin buffering de solicitudes | Imagen                                         |
+| `api`        | HTTP y liveness/readiness                                           | Volumen `temp_data`                            |
+| `worker`     | Proceso separado; salud de dependencias en O02                      | Volumen `temp_data`                            |
+| `postgres`   | Esquema relacional                                                  | Volumen `postgres_data`                        |
+| `localstack` | S3, SQS y DLQ                                                       | Volumen `s3_backup` con los objetos del bucket |
 
-Los volúmenes llevan el prefijo del proyecto Compose `drive-clone-dev`; no ejecutar `down -v` para reinicios normales. El volumen temporal es compartido por API y trabajador en un único host. No se afirma tolerancia a fallo de host ni persistencia de LocalStack hasta completar la prueba de reinicio con objeto y mensaje.
+Los volúmenes llevan el prefijo del proyecto Compose `drive-clone-dev`; no ejecutar `down -v` para reinicios normales. El volumen temporal es compartido por API y trabajador en un único host. No se afirma tolerancia a fallo de host.
 
 ## Diagnóstico
 
@@ -42,10 +43,23 @@ Los volúmenes llevan el prefijo del proyecto Compose `drive-clone-dev`; no ejec
 - `docker compose ps`, `docker compose logs api worker migrate bootstrap` y `docker compose run --rm migrate` ayudan a aislar fallos. El último comando reaplica migraciones pendientes de forma idempotente.
 - Para comprobar permisos del temporal: `docker compose exec api node -e "require('fs').writeFileSync('/app/temp/check','ok')"` y `docker compose exec worker node -e "console.log(require('fs').readFileSync('/app/temp/check','utf8'))"`. Retirar el archivo con `docker compose exec api rm /app/temp/check`.
 
-## Prueba de persistencia pendiente
+## Persistencia de objetos en LocalStack Community
 
-Con token y motor disponibles, ejecutar `docker compose up --build -d` desde volúmenes vacíos y repetir el mismo comando. Verificar que las tablas, bucket, cola y DLQ existen y que la segunda ejecución no modifica ni elimina datos. Escribir un objeto de prueba y enviar un mensaje de prueba a la DLQ con identificador único; registrar bytes/hash y cuerpo/ID. Reiniciar únicamente LocalStack con `docker compose restart localstack`; recuperar el objeto, comparar el hash y recibir el mensaje. Usar un nombre de objeto y un mensaje específicos de la prueba para no interferir con cargas reales. Repetir readiness con PostgreSQL o LocalStack detenidos y restaurados; liveness debe permanecer disponible y readiness pasar de 503 a 200. Registrar salidas, plan/token disponible y compatibilidad del token CI sin incluir secretos.
+Community guarda S3 y SQS en memoria. Los scripts de `infra/localstack/` cubren esa diferencia sin modificar la aplicación:
+
+| Script                            | Momento          | Acción                                                                                                             |
+| --------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `ready.d/10-restore-resources.sh` | LocalStack listo | Crea bucket, cola y DLQ con la misma configuración que `bootstrap` y restaura los objetos del volumen `s3_backup`. |
+| `ready.d/20-start-backup-loop.sh` | LocalStack listo | Sincroniza el bucket con el volumen cada 30 segundos.                                                              |
+| `entrypoint.sh`                   | Apagado ordenado | Sincroniza el bucket antes de detener LocalStack, mientras S3 todavía responde.                                    |
+| `backup-objects.sh`               | Ambos respaldos  | Copia el bucket con `--delete`; omite el respaldo si la restauración inicial no terminó.                           |
+
+El healthcheck espera que terminen los scripts de arranque, así que `bootstrap`, API y trabajador encuentran el bucket ya restaurado. Tras `docker compose restart localstack` no hace falta ejecutar `bootstrap` a mano.
+
+Límites: los mensajes SQS en vuelo no se respaldan; el Outbox y la reconciliación del trabajador vuelven a publicar las cargas pendientes. Ante un cierre abrupto (`kill`, corte de energía) se pierden los objetos escritos después del último respaldo periódico. `docker compose down -v` elimina también este volumen.
+
+`npm run test:localstack` comprueba reinicio, recreación del contenedor, cierre abrupto y que un objeto eliminado no reaparezca. El job `localstack-persistence` de CI ejecuta el mismo script.
 
 ## Validación
 
-El arranque, migraciones, bootstrap, persistencia de objeto y mensaje, y acceso cruzado al temporal se ejecutaron con LocalStack Student. Consulte `validacion-o02.md` para resultados y límites. La ejecución del pipeline CI corresponde a otra tarea.
+En O02 el arranque, las migraciones, `bootstrap`, la persistencia y el acceso cruzado al temporal se validaron con LocalStack Pro y plan Student; `validacion-o02.md` conserva ese registro. La validación con Community está en `validacion-o16.md`.

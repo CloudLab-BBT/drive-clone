@@ -42,13 +42,12 @@ Para compilación e imágenes locales, exporte placeholders antes de Compose:
 
 ```sh
 docker run --rm -v "$PWD:/app" -w /app node:24.21.0-bookworm-slim sh -c 'npm ci && npm run build'
-export POSTGRES_PASSWORD=local-placeholder-password SESSION_SECRET=local-placeholder-session-secret-at-least-32-chars LOCALSTACK_AUTH_TOKEN=local-placeholder-token
+export POSTGRES_PASSWORD=local-placeholder-password SESSION_SECRET=local-placeholder-session-secret-at-least-32-chars
 docker compose build
 ```
 
 `docker compose build` solo construye imágenes; no inicia servicios, crea
-volúmenes ni publica imágenes. La definición de LocalStack de `compose.yaml`
-permanece sin cambios. Para ejecutar el aislamiento, el anfitrión sí necesita
+volúmenes ni publica imágenes. Para ejecutar el aislamiento, el anfitrión sí necesita
 Docker, porque el script crea y elimina sus propios recursos nombrados
 `drive-clone-ci-*` mediante `trap`.
 
@@ -105,21 +104,21 @@ Las excepciones cubren fixtures sintéticas, acotadas por regla y ruta (y por
 commit en el historial). La validación redactada en Docker recorrió 28 commits;
 ambos escaneos terminaron con cero hallazgos.
 
-## LocalStack Pro y GitHub Actions
+## LocalStack en GitHub Actions
 
-El job aislado `localstack-pro` valida la imagen acordada en O02:
-`localstack/localstack-pro:2026.3.0@sha256:4a8632f0de3888e594ff8f2d9c6e8371309ccf19469c317a9b5a074b6334c31c`.
-Solo se ejecuta en `push`, `workflow_dispatch` o PR del mismo repositorio; no
-se ejecuta en PRs externos no confiables. El secreto
-`LOCALSTACK_AUTH_TOKEN` se entrega al contenedor solo como variable de entorno,
-nunca se imprime, y el job informa si falta, si hay bloqueo de acceso/licencia
-o si `/_localstack/health` no queda saludable dentro de 180 segundos.
+El job `localstack-persistence` ejecuta `scripts/test-localstack-persistence.sh`
+con la imagen fijada en `compose.yaml`
+(`localstack/localstack:4.10.0`, Community, sin token ni secretos). Comprueba
+que existan el bucket, la cola y la DLQ, y que un objeto conserve su SHA-256
+tras reiniciar LocalStack, recrear el contenedor y cerrarlo de forma abrupta
+después del respaldo periódico. También verifica que un objeto eliminado no
+reaparezca. Usa un proyecto Compose propio y lo elimina al terminar.
 
-Estado remoto: **aprobado en verde**. La corrida de GitHub Actions completó
-los cinco jobs: `quality`, `unit`, `integration`, `build-and-scan` y
-`localstack-pro`. [Ver ejecución](https://github.com/CloudLab-BBT/drive-clone/actions/runs/45264679049).
-El job [LocalStack Pro](https://github.com/CloudLab-BBT/drive-clone/actions/runs/45264679049/job/138008336959?pr=10)
-confirmó: `LocalStack Pro: token aceptado y /_localstack/health saludable.`
+Hasta O15 este job usaba LocalStack Pro 2026.3.0 con el secreto
+`LOCALSTACK_AUTH_TOKEN`; la corrida
+[45264679049](https://github.com/CloudLab-BBT/drive-clone/actions/runs/45264679049)
+registra esa etapa. En O16 se pasó a Community porque el taller exige
+LocalStack, no una edición con licencia, y así nadie depende de un token personal.
 
 La limpieza del aislamiento se comprobó localmente en éxito y fallo controlado.
 En ambos casos Docker quedó igual: **0 contenedores, 3 redes y 14 volúmenes**

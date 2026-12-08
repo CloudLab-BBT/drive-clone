@@ -17,16 +17,18 @@ flowchart LR
     Web --> API[API]
     API --> Postgres[PostgreSQL 17.7]
     API --> Temp[/temp_data/]
-    API --> SQS[SQS / LocalStack]
-    SQS --> Worker[worker]
-    Worker --> S3[S3 / LocalStack Pro 2026.3.0]
-    Worker --> Postgres
+    Postgres -->|Outbox| Worker[worker]
+    Worker -->|Publica y consume| SQS[SQS y DLQ]
+    Worker --> S3[S3]
+    API -->|Descarga| S3
+    Worker -->|Actualiza estados| Postgres
     Worker --> Temp
     Init[temp-init] -.-> Temp
     Migrate[migrate] --> Postgres
     Bootstrap[bootstrap] --> LocalStack
-    LocalStack[LocalStack Pro 2026.3.0] --> S3
+    LocalStack[LocalStack Community 4.10.0] --> S3
     LocalStack --> SQS
+    S3 <-.->|Respaldo y restauración| Backup[/s3_backup/]
 ```
 
 La pila tiene cinco servicios permanentes: `web`, `api`, `worker`, `postgres`
