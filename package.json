@@ -15,6 +15,7 @@
     "contracts:check": "node packages/contracts/scripts/generate.ts --check",
     "typecheck": "tsc --noEmit && npm run typecheck -w @drive-clone/server && npm run typecheck -w @drive-clone/web",
     "format:check": "sh scripts/format-check.sh",
+    "test:localstack": "sh scripts/test-localstack-persistence.sh",
     "lint": "eslint \"apps/**/*.{ts,tsx}\" \"packages/**/*.{ts,tsx}\"",
     "test": "vitest run",
     "test:unit": "vitest run --exclude '**/*.integration.test.ts'",
