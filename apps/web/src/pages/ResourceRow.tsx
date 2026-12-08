@@ -1,3 +1,4 @@
+import { ResourceIcon } from './ResourceIcon.tsx';
 import { ShareAction } from './ShareAction.tsx';
 import { ResourceEditActions } from './ResourceEditActions.tsx';
 import type { Deletion } from './DeletionNotice.tsx';
@@ -21,7 +22,7 @@ export function ResourceRow({
   return (
     <li>
       <span>
-        {item.kind === 'FOLDER' ? '📁' : '📄'} {item.name}
+        <ResourceIcon kind={item.kind} /> {item.name}
       </span>
       {item.kind === 'FILE' ? (
         <>
