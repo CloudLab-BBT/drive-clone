@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { EditDialog } from './EditDialog.tsx';
 import type { Deletion } from './DeletionNotice.tsx';
 import type { Resource } from './useFilePage.ts';
@@ -10,29 +10,49 @@ export interface EditActionProps {
   onDeleted: (deletion: Deletion, name: string) => void;
 }
 
-export function ResourceEditActions({ resource, onRenamed, onDeleted }: EditActionProps) {
+export function ResourceEditActions({
+  resource,
+  onRenamed,
+  onDeleted,
+  leading,
+  trailing,
+}: EditActionProps & { leading?: ReactNode; trailing?: ReactNode }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
-  if (resource.effectivePermission === 'READ') return null;
+  if (resource.effectivePermission === 'READ')
+    return (
+      <span className="grp">
+        {leading}
+        {trailing}
+      </span>
+    );
   return (
     <>
+      <span className="grp">
+        {leading}
+        <button
+          type="button"
+          className="lnk"
+          aria-label={`Renombrar ${resource.name}`}
+          onClick={(event) => {
+            trigger.current = event.currentTarget;
+            setMode('rename');
+          }}
+        >
+          Renombrar
+        </button>
+        {trailing}
+      </span>
       <button
         type="button"
-        onClick={(event) => {
-          trigger.current = event.currentTarget;
-          setMode('rename');
-        }}
-      >
-        Renombrar {resource.name}
-      </button>
-      <button
-        type="button"
+        className="lnk danger"
+        aria-label={`Eliminar ${resource.name}`}
         onClick={(event) => {
           trigger.current = event.currentTarget;
           setMode('delete');
         }}
       >
-        Eliminar {resource.name}
+        Eliminar
       </button>
       {mode && (
         <EditDialog

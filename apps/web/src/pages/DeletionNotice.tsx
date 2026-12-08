@@ -60,8 +60,13 @@ export function DeletionNotice({
       </span>
       {error && <p role="alert">No se pudo consultar el estado. Se volverá a intentar.</p>}
       {terminal && (
-        <button type="button" onClick={dismiss}>
-          Cerrar aviso de {name}
+        <button
+          type="button"
+          className="lnk"
+          aria-label={`Cerrar aviso de ${name}`}
+          onClick={dismiss}
+        >
+          Cerrar aviso
         </button>
       )}
     </li>
