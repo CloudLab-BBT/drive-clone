@@ -221,4 +221,16 @@
   .main {
     padding: 18px 16px 220px;
   }
+
+  .newfolder {
+    width: 100%;
+  }
+
+  .newfolder label {
+    flex: 1;
+  }
+
+  .newfolder input {
+    width: 100%;
+  }
 }
