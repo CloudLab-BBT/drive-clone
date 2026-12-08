@@ -16,16 +16,25 @@ services:
       retries: 12
 
   localstack:
-    image: localstack/localstack-pro:2026.3.0@sha256:4a8632f0de3888e594ff8f2d9c6e8371309ccf19469c317a9b5a074b6334c31c
+    image: localstack/localstack:4.10.0@sha256:a65ee2a9d45a7a34a1f1faae515d2e577ce11210312c077700ccc82daefec238
+    entrypoint: [/etc/localstack/init/entrypoint.sh]
     environment:
       SERVICES: s3,sqs
-      PERSISTENCE: '1'
-      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:?Configurar LOCALSTACK_AUTH_TOKEN}
+      DRIVE_BUCKET: drive-files
+      DRIVE_QUEUE: drive-uploads
+      DRIVE_DLQ: drive-uploads-dlq
+      DRIVE_BACKUP_DIR: /var/lib/drive-backup
     volumes:
-      - localstack_data:/var/lib/localstack
+      - ./infra/localstack:/etc/localstack/init:ro
+      - s3_backup:/var/lib/drive-backup
+    stop_grace_period: 60s
     networks: [internal]
     healthcheck:
-      test: [CMD, curl, -fsS, 'http://localhost:4566/_localstack/health']
+      test:
+        [
+          CMD-SHELL,
+          'curl -fsS http://localhost:4566/_localstack/init/ready | grep -q ''"completed": true''',
+        ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -76,7 +85,13 @@ services:
       temp-init: { condition: service_completed_successfully }
     networks: [internal]
     healthcheck:
-      test: [CMD, node, -e, "fetch('http://localhost:3000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://localhost:3000/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -92,7 +107,13 @@ services:
       temp-init: { condition: service_completed_successfully }
     networks: [internal]
     healthcheck:
-      test: [CMD, node, -e, "fetch('http://localhost:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://localhost:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -108,5 +129,5 @@ networks:
   internal: {}
 volumes:
   postgres_data: {}
-  localstack_data: {}
+  s3_backup: {}
   temp_data: {}

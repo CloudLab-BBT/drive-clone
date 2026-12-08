@@ -54,9 +54,16 @@
   gap: 0.25rem;
 }
 
+.resource-icon {
+  margin-right: 0.35rem;
+  color: var(--color-text-muted);
+  vertical-align: -0.15em;
+}
+
 .share-dialog {
   width: min(34rem, calc(100% - 2rem));
   max-height: calc(100% - 2rem);
+  margin: auto;
   padding: 1.25rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);

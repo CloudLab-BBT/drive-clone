@@ -36,15 +36,11 @@ export function clearCsrfToken(): void {
   cachedCsrfToken = null;
 }
 
-export async function apiFetch<T = unknown>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
+export async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers || {});
   headers.set('Accept', 'application/json');
 
-  // Si es mutación (POST, PUT, PATCH, DELETE), asegurar token CSRF y Content-Type
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     if (!cachedCsrfToken) {
       await fetchCsrfToken();
@@ -84,26 +80,28 @@ export async function apiFetch<T = unknown>(
   return data as T;
 }
 
-export async function apiRegister(credentials: { username: string; password: string }): Promise<{ user: UserSummary }> {
-  // Asegurar sesión previa y token CSRF antes de mutación
+export async function apiRegister(credentials: {
+  username: string;
+  password: string;
+}): Promise<{ user: UserSummary }> {
   await fetchCsrfToken();
   const result = await apiFetch<{ user: UserSummary }>('/api/v1/auth/register', {
     method: 'POST',
     body: JSON.stringify(credentials),
   });
-  // Tras regenerar sesión, refrescar token CSRF para la nueva sesión
   await fetchCsrfToken().catch(() => {});
   return result;
 }
 
-export async function apiLogin(credentials: { username: string; password: string }): Promise<{ user: UserSummary }> {
-  // Asegurar sesión previa y token CSRF antes de mutación
+export async function apiLogin(credentials: {
+  username: string;
+  password: string;
+}): Promise<{ user: UserSummary }> {
   await fetchCsrfToken();
   const result = await apiFetch<{ user: UserSummary }>('/api/v1/auth/login', {
     method: 'POST',
     body: JSON.stringify(credentials),
   });
-  // Tras regenerar sesión, refrescar token CSRF para la nueva sesión
   await fetchCsrfToken().catch(() => {});
   return result;
 }

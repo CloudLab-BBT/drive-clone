@@ -13,7 +13,7 @@ Fecha: 2026-11-17. Versión del contrato: 1.0.0. Este documento registra las tec
 | Frontend          | React 19 (registro: 19.3.1), Vite (registro: 8.3.8), React Router, Axios, CSS Modules                      | O02 fija parches y verifica React/Vite/plugins juntos                              |
 | API               | Fastify 5 (registro: 5.12.8); @fastify/session 11.1.6; csrf-protection 8.0.2; swagger 9.9.5                | Versiones candidatas, no instaladas ni compatibilidad de conjunto probada          |
 | Datos             | PostgreSQL 17; Prisma 7 (registro de esa línea: 7.10.1), adaptador pg                                      | O02 fija parches/digests y valida migración limpia; no adoptar Prisma 8 preliminar |
-| Objetos/cola      | LocalStack oficial con S3/SQS/DLQ; SDK AWS JavaScript v3                                                   | Plan/token/persistencia e imagen aún no comprobados                                |
+| Objetos/cola      | LocalStack Community 4.10.0 con S3/SQS/DLQ; SDK AWS JavaScript v3                                          | Imagen fijada por digest; persistencia de objetos mediante scripts propios (O16)   |
 | Sesiones          | Cookie, store PostgreSQL, Argon2id                                                                         | O04 implementa adaptador y seguridad sin JWT/Redis                                 |
 | Entrada           | NGINX + React compilado; Docker Compose                                                                    | O02 fija imágenes sin latest; Node Debian slim                                     |
 | Calidad posterior | Testing Library, Playwright, ESLint, Prettier; GitHub Actions, Gitleaks, análisis de paquetes/imágenes; k6 | O03/O14/O15 configuran según tarea, sin publicación                                |
@@ -45,7 +45,7 @@ describen en [Controles de calidad](controles-calidad.md).
 | -------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------ |
 | Contrato v1                | O01                 | Registrar la revisión y la versión adoptada por sus consumidores.                                      |
 | Entorno y versiones        | O02                 | Construir imágenes fijadas, ejecutar migraciones y comprobar compatibilidad de plugins y dependencias. |
-| LocalStack                 | O02                 | Validar acceso, plan y persistencia: escribir objeto y mensaje, reiniciar y recuperarlos.              |
+| LocalStack                 | O02/O16             | Cerrada en O16: `npm run test:localstack` recupera objetos tras reinicio y cierre abrupto.             |
 | Sesiones y registro        | O04                 | Probar creación de raíz, regeneración, expiración, logout y protección de origen/CSRF.                 |
 | Autorización común         | O05                 | Implementar y probar las decisiones por operación, propiedad y herencia.                               |
 | Restricciones e inventario | O02/O04/O06/O12/O13 | Materializar el modelo en migraciones coordinadas y validar su integridad.                             |
@@ -58,7 +58,7 @@ Referencias de compatibilidad y configuración consultadas para esta versión:
 
 - [Prisma 7: actualización y adaptadores](https://www.prisma.io/docs/guides/upgrade-prisma-orm/v7) y [requisitos](https://docs.prisma.io/docs/orm/reference/system-requirements).
 - [Fastify 5: soporte LTS](https://fastify.dev/docs/v5.0.x/Reference/LTS/).
-- [LocalStack: persistencia](https://docs.localstack.cloud/aws/developer-tools/snapshots/persistence/) y [activación](https://docs.localstack.cloud/aws/getting-started/auth-token/).
+- [LocalStack: scripts de inicialización](https://docs.localstack.cloud/aws/capabilities/config/initialization-hooks/).
 - Registro oficial npm: `npm view <paquete> version engines --json` y `npm view prisma@7 version engines --json`. La línea fijada prevalece frente a un major nuevo/preliminar.
 
 Cambios compatibles de contratos: incrementar minor y regenerar; correcciones descriptivas patch; campos obligatorios/estados/semántica incompatibles major con coordinación de consumidores. Mensajes v1 no admiten campos nuevos sin nueva versión; productor y consumidor deben acordar despliegue antes de emitirla.

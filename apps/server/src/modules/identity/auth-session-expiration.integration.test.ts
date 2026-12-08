@@ -8,7 +8,7 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
   const ALLOWED_ORIGIN = 'http://127.0.0.1:8080';
 
   beforeAll(async () => {
-    // Para la suite principal desactivamos rateLimit para evitar que los tests se bloqueen entre sí
+    // Sin límite de tasa: las pruebas comparten la misma IP.
     app = await buildApp({ rateLimit: false });
     await app.ready();
   });
@@ -18,7 +18,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     await closeClients();
   });
 
-  // Helper para obtener token CSRF y cookie de sesión previa
   async function getCsrfSession(): Promise<{ csrfToken: string; cookie: string }> {
     const res = await app.inject({
       method: 'GET',
@@ -32,7 +31,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
 
   describe('Expiracion de sesion', () => {
     it('rechaza sesión expirada por límite absoluto de 8 horas (401)', async () => {
-      // Registrar usuario
       const username = 'expuser' + Math.floor(Math.random() * 10000);
       const password = 'passphrase-para-exp-15';
       const s1 = await getCsrfSession();
@@ -44,7 +42,7 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
       });
       const authCookie = regRes.headers['set-cookie'] as string;
 
-      // Encontrar la sesión en la base de datos y simular creación hace 9 horas (>8 horas)
+      // Sesión creada hace 9 h: supera la expiración absoluta de 8 h.
       const nineHoursAgo = Date.now() - 9 * 60 * 60 * 1000;
       await pool.query(
         `UPDATE "Session"
@@ -53,7 +51,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
         [JSON.stringify(nineHoursAgo), regRes.json().user.id],
       );
 
-      // Intentar acceder con esa sesión debe devolver 401
       const meRes = await app.inject({
         method: 'GET',
         url: '/api/v1/auth/me',
@@ -64,7 +61,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     });
 
     it('rechaza sesión expirada por inactividad de 30 minutos (401)', async () => {
-      // Registrar usuario
       const username = 'idleuser' + Math.floor(Math.random() * 10000);
       const password = 'passphrase-para-idle-15';
       const s1 = await getCsrfSession();
@@ -76,7 +72,7 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
       });
       const authCookie = regRes.headers['set-cookie'] as string;
 
-      // Simular última actividad hace 35 minutos (>30 minutos)
+      // Última actividad hace 35 min: supera la inactividad de 30 min.
       const thirtyFiveMinAgo = Date.now() - 35 * 60 * 1000;
       await pool.query(
         `UPDATE "Session"
@@ -85,7 +81,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
         [JSON.stringify(thirtyFiveMinAgo), regRes.json().user.id],
       );
 
-      // Intentar acceder con esa sesión debe devolver 401
       const meRes = await app.inject({
         method: 'GET',
         url: '/api/v1/auth/me',

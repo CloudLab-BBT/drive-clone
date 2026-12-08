@@ -8,7 +8,7 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
   const ALLOWED_ORIGIN = 'http://127.0.0.1:8080';
 
   beforeAll(async () => {
-    // Para la suite principal desactivamos rateLimit para evitar que los tests se bloqueen entre sí
+    // Sin límite de tasa: las pruebas comparten la misma IP.
     app = await buildApp({ rateLimit: false });
     await app.ready();
   });
@@ -18,7 +18,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     await closeClients();
   });
 
-  // Helper para obtener token CSRF y cookie de sesión previa
   async function getCsrfSession(): Promise<{ csrfToken: string; cookie: string }> {
     const res = await app.inject({
       method: 'GET',
@@ -30,30 +29,31 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     return { csrfToken: body.csrfToken, cookie };
   }
 
-  // --- 6. Raíz Protegida en Base de Datos ---
   describe('Protección de raíz a nivel de triggers de Base de Datos', () => {
     it('impide eliminar o renombrar la raíz mediante triggers en PostgreSQL', async () => {
-      // 1. Registrar usuario
       const username = 'rootcheck' + Math.floor(Math.random() * 10000);
       const session = await getCsrfSession();
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/register',
-        headers: { origin: ALLOWED_ORIGIN, 'x-csrf-token': session.csrfToken, cookie: session.cookie },
+        headers: {
+          origin: ALLOWED_ORIGIN,
+          'x-csrf-token': session.csrfToken,
+          cookie: session.cookie,
+        },
         payload: { username, password: 'password-valido-15' },
       });
       expect(res.statusCode).toBe(201);
       const rootId = res.json().user.rootId;
 
-      // 2. Intentar renombrar la raíz directamente en SQL debe lanzar excepción del trigger
+      // El trigger rechaza renombrar o eliminar la raíz incluso por SQL directo.
       await expect(
         pool.query('UPDATE "Resource" SET name = $1 WHERE id = $2', ['nuevo_nombre', rootId]),
       ).rejects.toThrow(/La raíz está protegida/);
 
-      // 3. Intentar eliminar la raíz directamente en SQL debe lanzar excepción del trigger
-      await expect(
-        pool.query('DELETE FROM "Resource" WHERE id = $1', [rootId]),
-      ).rejects.toThrow(/La raíz está protegida/);
+      await expect(pool.query('DELETE FROM "Resource" WHERE id = $1', [rootId])).rejects.toThrow(
+        /La raíz está protegida/,
+      );
     });
   });
 });

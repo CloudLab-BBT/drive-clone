@@ -12,8 +12,10 @@ export function setAppErrorHandler(app: FastifyInstance): void {
       code = error.code;
       message = error.message;
       fields = error.fields;
-    } else if (typeof error.code === 'string' &&
-      (error.code === 'FST_CSRF_MISSING_SECRET' || error.code === 'FST_CSRF_INVALID_TOKEN')) {
+    } else if (
+      typeof error.code === 'string' &&
+      (error.code === 'FST_CSRF_MISSING_SECRET' || error.code === 'FST_CSRF_INVALID_TOKEN')
+    ) {
       statusCode = 403;
       code = 'CSRF_INVALID';
       message = 'Token CSRF inválido o ausente';
@@ -39,12 +41,19 @@ export function setAppErrorHandler(app: FastifyInstance): void {
       }
     } else if (statusCode >= 500) {
       request.log.error(error);
+    } else if (statusCode === 404) {
+      code = 'RESOURCE_UNAVAILABLE';
+      message = 'Recurso no disponible';
     } else {
-      message = error.message || 'Error en la solicitud';
+      code = 'INVALID_INPUT';
+      message = 'Solicitud inválida';
     }
     if (statusCode === 429) reply.header('Retry-After', '1');
     reply.code(statusCode).send({
-      code, message, requestId: request.id, ...(fields ? { fields } : {}),
+      code,
+      message,
+      requestId: request.id,
+      ...(fields ? { fields } : {}),
     });
   });
 }

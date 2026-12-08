@@ -21,7 +21,7 @@ export const DashboardPage: React.FC = () => {
         <h1>Mi Unidad</h1>
         <div className="user-controls">
           <span className="user-badge" aria-label={`Usuario conectado: ${user?.username}`}>
-            👤 {user?.username}
+            {user?.username}
           </span>
           <button
             type="button"
@@ -47,7 +47,7 @@ export const DashboardPage: React.FC = () => {
             <strong>Identificador de raíz:</strong> <code>{user?.rootId}</code>
           </p>
           <p className="root-notice">
-            🔒 Tu carpeta raíz está protegida y aislada. No puede renombrarse, compartirse ni
+            Tu carpeta raíz está protegida y aislada. No puede renombrarse, compartirse ni
             eliminarse.
           </p>
         </div>

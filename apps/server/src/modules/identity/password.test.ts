@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ARGON2_CONFIG,
-  hashPassword,
-  validatePassword,
-  verifyPassword,
-} from './password.ts';
+import { ARGON2_CONFIG, hashPassword, validatePassword, verifyPassword } from './password.ts';
 
 describe('Política de contraseñas y hashing con Argon2id', () => {
   it('valida límites exactos de longitud (15 y 128 caracteres)', () => {
@@ -44,7 +39,6 @@ describe('Política de contraseñas y hashing con Argon2id', () => {
     const password = 'frase de paso secreta 123';
     const hash = await hashPassword(password);
 
-    // El formato del hash de Argon2id incluye los parámetros
     expect(hash).toContain('$argon2id$');
     expect(hash).toContain('m=19456,t=2,p=1');
 

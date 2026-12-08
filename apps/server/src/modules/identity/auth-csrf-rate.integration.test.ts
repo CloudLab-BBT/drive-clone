@@ -8,7 +8,7 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
   const ALLOWED_ORIGIN = 'http://127.0.0.1:8080';
 
   beforeAll(async () => {
-    // Para la suite principal desactivamos rateLimit para evitar que los tests se bloqueen entre sí
+    // Sin límite de tasa: las pruebas comparten la misma IP.
     app = await buildApp({ rateLimit: false });
     await app.ready();
   });
@@ -18,7 +18,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     await closeClients();
   });
 
-  // Helper para obtener token CSRF y cookie de sesión previa
   async function getCsrfSession(): Promise<{ csrfToken: string; cookie: string }> {
     const res = await app.inject({
       method: 'GET',
@@ -30,7 +29,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     return { csrfToken: body.csrfToken, cookie };
   }
 
-  // --- 4. CSRF y Verificación de Origen ---
   describe('CSRF y Origen', () => {
     it('rechaza mutaciones si falta el token CSRF (403)', async () => {
       const { cookie } = await getCsrfSession();
@@ -77,10 +75,9 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
     });
   });
 
-  // --- 5. Rate Limiting ---
   describe('Rate Limiting', () => {
     it('activa 429 Too Many Requests tras superar el umbral de intentos', async () => {
-      // Instancia con rateLimit estricto de 2 solicitudes para probar el disparo
+      // Límite de 2 solicitudes para alcanzar el 429 en la tercera.
       const rateLimitedApp = await buildApp({
         rateLimit: {
           login: { max: 2, timeWindow: 60000 },
@@ -90,7 +87,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
 
       const { csrfToken, cookie } = await getCsrfSession();
 
-      // Petición 1: pasa
       const r1 = await rateLimitedApp.inject({
         method: 'POST',
         url: '/api/v1/auth/login',
@@ -99,7 +95,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
       });
       expect(r1.statusCode).toBe(401);
 
-      // Petición 2: pasa
       const r2 = await rateLimitedApp.inject({
         method: 'POST',
         url: '/api/v1/auth/login',
@@ -108,7 +103,6 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
       });
       expect(r2.statusCode).toBe(401);
 
-      // Petición 3: debe bloquearse con 429
       const r3 = await rateLimitedApp.inject({
         method: 'POST',
         url: '/api/v1/auth/login',
@@ -122,5 +116,4 @@ describe('Suite de Integración: Registro, Autenticación y Sesiones (O04)', () 
       await rateLimitedApp.close();
     });
   });
-
 });

@@ -7,7 +7,11 @@ export function normalizeUsername(username: string): string {
   return username.trim().toLowerCase();
 }
 
-export function validateUsername(username: string): { valid: boolean; normalized?: string; error?: string } {
+export function validateUsername(username: string): {
+  valid: boolean;
+  normalized?: string;
+  error?: string;
+} {
   if (typeof username !== 'string') {
     return { valid: false, error: 'El nombre de usuario debe ser una cadena de texto' };
   }
@@ -15,18 +19,24 @@ export function validateUsername(username: string): { valid: boolean; normalized
   const normalized = normalizeUsername(username);
 
   if (normalized.length < USERNAME_MIN_LENGTH) {
-    return { valid: false, error: `El nombre de usuario debe tener al menos ${USERNAME_MIN_LENGTH} caracteres` };
+    return {
+      valid: false,
+      error: `El nombre de usuario debe tener al menos ${USERNAME_MIN_LENGTH} caracteres`,
+    };
   }
 
   if (normalized.length > USERNAME_MAX_LENGTH) {
-    return { valid: false, error: `El nombre de usuario no puede superar los ${USERNAME_MAX_LENGTH} caracteres` };
+    return {
+      valid: false,
+      error: `El nombre de usuario no puede superar los ${USERNAME_MAX_LENGTH} caracteres`,
+    };
   }
 
-  // Verificar que es ASCII y coincide con la estructura exigida
   if (!USERNAME_REGEX.test(normalized)) {
     return {
       valid: false,
-      error: 'El nombre de usuario debe comenzar con una letra y contener únicamente letras ASCII, números, guion o guion bajo',
+      error:
+        'El nombre de usuario debe comenzar con una letra y contener únicamente letras ASCII, números, guion o guion bajo',
     };
   }
 

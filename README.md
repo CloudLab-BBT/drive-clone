@@ -1,40 +1,69 @@
 # Clon de Drive
 
-Aplicación de almacenamiento y compartición de archivos para el Taller 2 de Cloud Computing. Arquitectura basada en React, Fastify, PostgreSQL y LocalStack S3/SQS.
+Aplicación de almacenamiento y compartición para el Taller 2 de Cloud Computing.
+Usa React, NGINX, Fastify, PostgreSQL y LocalStack S3/SQS.
 
-## Estado del proyecto
+## Instalación desde cero
 
-El repositorio contiene la especificación v1 de la API, el entorno O02, registro y sesiones O04, autorización común O05 y el recorrido de primera carga O06. Las demás operaciones de archivos y la recuperación avanzada siguen sus tareas asignadas.
+Se necesita Git, Docker con Compose v2 y el puerto local `8080` disponible.
 
-## Requisitos
+```sh
+git clone https://github.com/CloudLab-BBT/drive-clone.git
+cd drive-clone
+cp .env.docker.example .env
+chmod 600 .env
+```
 
-- Node.js 24 LTS, versión 24.12 o superior dentro de la rama 24.
-- npm.
+En `.env`, sustituya `POSTGRES_PASSWORD` y `SESSION_SECRET` por valores
+aleatorios distintos. Puede generar cada uno con `openssl rand -hex 32`.
+Mantenga el archivo fuera de Git. Compose fija LocalStack Community 4.10.0
+por digest. S3 y SQS se usan en la red de Docker sin un token personal.
 
-## Verificación de contratos
+```sh
+docker compose -p drive-o16-entrega up --build -d --wait
+docker compose -p drive-o16-entrega ps
+curl -fsS http://127.0.0.1:8080/api/v1/health/live
+curl -fsS http://127.0.0.1:8080/api/v1/health/ready
+```
+
+Abra `http://127.0.0.1:8080` y registre una cuenta. El puerto 3001 del worker
+es interno.
+`temp-init`, `migrate` y `bootstrap` preparan los recursos antes de servir
+tráfico. Si cambia el puerto web, actualice también `CORS_ORIGIN`.
+
+## Reinicio y respaldo
+
+El ejemplo usa el proyecto Compose `drive-o16-entrega` para separar sus
+volúmenes de instalaciones anteriores. Conserve ese nombre en los comandos
+de la demo. Si ya hay una app en el puerto 8080, utilice un puerto libre
+y ajuste `CORS_ORIGIN` para el nuevo origen.
+
+PostgreSQL conserva los metadatos en el volumen `postgres_data`. LocalStack
+Community mantiene S3 y SQS en memoria; por eso los scripts de
+`infra/localstack/` recrean el bucket y las colas al arrancar, restauran los
+objetos desde el volumen `s3_backup` y los respaldan cada 30 segundos y al
+detener el servicio. `docker compose -p drive-o16-entrega restart` o `stop` y
+`up` conservan los archivos sin pasos manuales. `down -v` borra todos los
+datos. Los límites están en [operación](docs/operacion-o02.md#persistencia-de-objetos-en-localstack-community)
+y el respaldo manual de una muestra, en
+[validación O16](docs/validacion-o16.md#respaldo-y-restauración-de-una-muestra).
+
+## Calidad y pruebas
+
+Use Node.js `>=24.12.0 <25` y Docker para ejecutar las comprobaciones.
 
 ```sh
 npm ci
-npm run contracts:generate
 npm run check
+./scripts/test-integration-isolated.sh
+./scripts/test-e2e-isolated.sh
+npm run test:localstack
 ```
 
-`contracts:generate` actualiza OpenAPI y los esquemas de mensajes. `check`
-ejecuta formato, lint, tipos, sincronización de contratos, límite de líneas y
-todas las pruebas; para mantenerlo aislado de los servicios de desarrollo,
-ejecútelo mediante `./scripts/test-integration-isolated.sh`. Las pruebas
-unitarias con cobertura (`npm run test:coverage`) no requieren base de datos.
+Ejecute la suite de navegador con el puerto 8080 libre.
 
 ## Documentación
 
-- [Arquitectura y especificaciones](docs/README.md).
-- [Uso del paquete de contratos](packages/contracts/README.md).
-- [Resultados de validación](docs/validacion-o01.md).
-- [Operación del entorno O02](docs/operacion-o02.md).
-- [Resultados de validación O02](docs/validacion-o02.md).
-- [Controles de calidad y CI](docs/controles-calidad.md).
-- [Primera carga por cola O06](docs/carga-o06.md).
-- [Resultados de validación O06](docs/validacion-o06.md).
-- [Carga múltiple, formatos y drag & drop O09](docs/carga-multiple-formatos.md).
-- [Pruebas E2E y regresiones O14](docs/pruebas-e2e-regresiones.md).
-- [Validación de seguridad y rendimiento O15](docs/seguridad-y-rendimiento.md).
+- [Índice de documentación](docs/README.md)
+- [Arquitectura](docs/arquitectura.md)
+- [Validación técnica O16](docs/validacion-o16.md)

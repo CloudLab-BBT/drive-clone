@@ -12,8 +12,8 @@ export interface Argon2Options {
 
 export const ARGON2_CONFIG: Argon2Options = {
   memoryCost: 19456, // 19 MiB en KiB
-  timeCost: 2,       // 2 iteraciones
-  parallelism: 1,    // 1 hilo
+  timeCost: 2, // 2 iteraciones
+  parallelism: 1, // 1 hilo
   type: argon2.argon2id,
 };
 
@@ -21,12 +21,18 @@ export function validatePassword(password: string): { valid: boolean; error?: st
   if (typeof password !== 'string') {
     return { valid: false, error: 'La contraseña debe ser una cadena de texto' };
   }
-  // Se valida longitud exacta sobre el string sin recortar
+  // La longitud se mide sin recortar espacios.
   if (password.length < PASSWORD_MIN_LENGTH) {
-    return { valid: false, error: `La contraseña debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres` };
+    return {
+      valid: false,
+      error: `La contraseña debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres`,
+    };
   }
   if (password.length > PASSWORD_MAX_LENGTH) {
-    return { valid: false, error: `La contraseña no puede exceder ${PASSWORD_MAX_LENGTH} caracteres` };
+    return {
+      valid: false,
+      error: `La contraseña no puede exceder ${PASSWORD_MAX_LENGTH} caracteres`,
+    };
   }
   return { valid: true };
 }
