@@ -4,20 +4,25 @@
 
 ## Creación y navegación de carpetas
 
-- `FileList({ rootId, title, manageFolders })` mantiene la ruta visitada a partir
-  de los resultados autorizados y ofrece retorno a la raíz. En la unidad propia
-  muestra la creación de carpetas y el selector de carga para la ubicación actual.
+- `DashboardPage` arma la cabecera, la barra lateral y las pestañas Mis archivos,
+  Compartidos conmigo y Cuenta. Mantiene la cola de cargas y la envía a la carpeta
+  abierta en Mis archivos.
+- `FileList({ rootId, title, manageFolders, reload, onLocation, onDropFiles })`
+  mantiene la ruta visitada a partir de los resultados autorizados y ofrece retorno
+  a la raíz. En la unidad propia muestra la creación de carpetas, informa la
+  ubicación actual y recibe archivos arrastrados sobre la tabla.
 - `useFilePage(endpoint)` consulta y pagina la ubicación. Devuelve los datos y
   acciones de actualización y paginación, y descarta respuestas de vistas anteriores.
 - `FolderForm({ parentId, onCreated })` envía el nombre a la API con sesión y CSRF.
   Notifica el éxito para refrescar el listado y muestra el mensaje de error de la API.
-- `UploadWidget({ parentId, onCompleted })` reserva el lote en el destino
-  seleccionado y avisa cuando hay archivos publicados. Mantiene el progreso de las
-  cargas al cambiar de carpeta.
+- `UploadButton` y `DropZone` entregan la selección o el arrastre de archivos.
+  `UploadTray` muestra el estado de cada carga, su progreso y la cancelación.
+  El progreso se mantiene al cambiar de carpeta o de pestaña.
 - `download(file)` recibe el identificador y nombre de un archivo y solicita la
   descarga con la sesión vigente.
-- `folder-navigation.test.tsx` comprueba navegación, creación y destino de la carga
-  en la interfaz, con respuestas simuladas.
+- `folder-navigation.test.tsx` y `DashboardPage.test.tsx` comprueban navegación,
+  creación, pestañas y destino de la carga con respuestas simuladas.
+  `UploadControls.test.tsx` cubre el selector, el arrastre y la bandeja.
 
 ## Compartición de recursos
 
