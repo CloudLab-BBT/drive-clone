@@ -36,7 +36,7 @@ GET privados y CSRF: `Cache-Control: private, no-store`; solo el frontend compil
 | GET /health/live                     | Sin cuerpo                          | 200 status ok si proceso vivo; no comprueba dependencias                                               |
 | GET /health/ready                    | Sin cuerpo                          | 200 status ok o 503 status unavailable; sin diagnósticos internos                                      |
 
-El contrato define además `GET /resources/:id`, pero esa ruta no está implementada: la interfaz obtiene cada recurso, con su `effectivePermission`, desde los listados `GET /folders/:id/children` y `GET /shared`.
+`GET /resources/:id` se planificó en el contrato inicial, pero no se implementó porque la versión final no la necesita: la interfaz obtiene cada recurso, con su `effectivePermission`, desde los listados `GET /folders/:id/children` y `GET /shared`.
 
 DELETE no recibe body: confirmación en query evita incompatibilidades de intermediarios. La interfaz debe mostrar impacto usando listados y advertir que puede variar hasta el bloqueo. Deletion devuelve affectedResources calculado en la transacción y processedResources solo de recursos cuya limpieza quedó confirmada. No hay endpoint extra de previsualización.
 
